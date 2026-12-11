@@ -13,19 +13,16 @@
 
 /* The system switch: a segmented control on the page's own neutrals. */
 .platform{
-  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 28px; padding: 3px;
+  position:relative; isolation:isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 28px; padding: 3px;
   border-radius: 999px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line);
 }
 .platform button{
   min-width: 104px; height: 36px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer;
   font: 500 0.9375rem/1 var(--sans); color: var(--text-2); background: transparent;
-  transition: background-color 150ms ease-out, color 150ms ease-out, scale 150ms ease-out;
+  transition: background-color var(--settle) var(--ease-out), color var(--settle) var(--ease-out), scale var(--settle) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-.platform button[aria-pressed="true"]{ color: var(--text); background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 1px 2px oklch(0 0 0 / 0.06); }
-[data-theme="dark"] .platform button[aria-pressed="true"]{ background: oklch(0.28 0.012 262); box-shadow: none; }
 @media (hover: hover) and (pointer: fine){ .platform button:hover{ color: var(--text); } }
-@media (prefers-reduced-motion: no-preference){ .platform button:active{ scale: 0.96; } }
 /* Without script there is nothing to switch: both systems show. */
 :root:not([data-platform]) .platform{ display: none; }
 
@@ -36,7 +33,7 @@
 .toc a{
   display: block; margin-inline-start: -1px; padding: 6px 0 6px 14px; border-inline-start: 1px solid transparent;
   font-size: 0.9375rem; line-height: 1.35; color: var(--text-2); text-decoration: none; text-wrap: pretty;
-  transition: color 150ms ease-out, border-color 150ms ease-out;
+  transition: color var(--settle) var(--ease-out), border-color var(--settle) var(--ease-out);
 }
 .toc a[aria-current]{ color: var(--text); border-inline-start-color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine){ .toc a:hover{ color: var(--text); } }

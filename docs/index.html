@@ -7,8 +7,8 @@
 <meta name="description" content="AltTabio replaces Alt+Tab on Windows and Cmd+Tab on macOS with a window list, number-key shortcuts, and a preview. Free, open source, no telemetry." />
 <meta name="application-name" content="AltTabio" />
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-<meta name="theme-color" content="#090d16" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#171716" media="(prefers-color-scheme: dark)" />
 <meta name="color-scheme" content="light dark" />
 <link rel="canonical" href="https://vibeslop.github.io/AltTabio/" />
 <link rel="alternate" type="text/markdown" title="AltTabio product notes" href="https://vibeslop.github.io/AltTabio/product.md" />
@@ -28,12 +28,24 @@
 <meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="AltTabio: Stop tabbing past the window you want. The Mac switcher open over a desktop, with numbered windows." />
+<meta property="og:image:alt" content="AltTabio. Switch windows faster. A white Command key and an orange Tab key." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="AltTabio: free Alt+Tab and Cmd+Tab replacement" />
 <meta name="twitter:description" content="A window list, number-key shortcuts, and a preview. Replaces Alt+Tab on Windows and Cmd+Tab on macOS." />
 <meta name="twitter:image" content="https://vibeslop.github.io/AltTabio/images/og-share.jpg" />
 <link rel="stylesheet" href="site.css" />
+<noscript>
+  <style>
+    .home .seg, .home .demo-bar, .home .copy-btn, .home #theme-btn, .home .actions a[href="#demo"] { display: none; }
+    .home #install .say-mac { display: revert; visibility: visible; }
+    .home .install-label { display:none; }
+    .home .install-link .generic { display:inline; }
+    .home .desk > :not(noscript) { display: none; }
+    .home .desk, .home #install .install-options { display: block; }
+    .home #install .cmd { display: flex; }
+    .home .instruction { margin-bottom: 24px; }
+  </style>
+</noscript>
 <script>
 (function () {
   var root = document.documentElement;
@@ -44,12 +56,11 @@
   } catch (e) {
     root.dataset.theme = "light";
   }
-  // Picks the download to lead with before the first paint. iPads report a Mac platform
-  // but have touch points, and AltTabio does not run on them.
   var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-  root.dataset.os = /mac/i.test(platform) && navigator.maxTouchPoints < 2 ? "mac" : /win/i.test(platform) ? "windows" : "other";
-  // The demo, and the features under it, show this system; the demo's switch changes it.
-  root.dataset.demo = root.dataset.os === "windows" ? "windows" : "mac";
+  root.dataset.demo = /win/i.test(platform) ? "windows" : "mac";
+  if (!/win/i.test(platform) && (!/mac/i.test(platform) || navigator.maxTouchPoints > 1)) {
+    root.dataset.mobile = "";
+  }
 })();
 </script>
 <script src="site.js" defer></script>
@@ -75,7 +86,7 @@
       "about": {"@id": "https://vibeslop.github.io/AltTabio/#software"},
       "primaryImageOfPage": {"@type": "ImageObject", "url": "https://vibeslop.github.io/AltTabio/images/og-share.jpg"},
       "inLanguage": "en",
-      "dateModified": "2026-11-09"
+      "dateModified": "2026-12-11"
     },
     {
       "@type": "SoftwareApplication",
@@ -114,21 +125,22 @@
       "@type": "FAQPage",
       "@id": "https://vibeslop.github.io/AltTabio/#faq-schema",
       "mainEntity": [
-        {"@type": "Question", "name": "Is AltTabio really free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. AltTabio is open-source software under the MIT license. No trial, no ads, no account, and no paid version."}},
-        {"@type": "Question", "name": "Does it collect any data?", "acceptedAnswer": {"@type": "Answer", "text": "No. AltTabio has no tracking. It contacts GitHub only to check for and download its own updates, and those requests send nothing about your windows, what you type, or your settings. You can turn automatic updates off in Settings and still check yourself. The source code is public, so anyone can read it."}},
-        {"@type": "Question", "name": "Why does Windows ask for administrator permission?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio needs it to see Alt+Tab before Windows does and to close a frozen program when you ask. Those are the only reasons."}},
-        {"@type": "Question", "name": "Why does the Mac version ask for Accessibility and Screen Recording?", "acceptedAnswer": {"@type": "Answer", "text": "Accessibility lets AltTabio see Cmd+Tab before macOS does and raise, minimize, or close windows. Screen Recording is only for window previews, which are never saved or sent. AltTabio asks for it after your first Cmd+Tab, and the list still works without it."}},
-        {"@type": "Question", "name": "Why install with a command?", "acceptedAnswer": {"@type": "Answer", "text": "Apple and Windows block or warn about browser downloads unless a developer pays a yearly fee, and AltTabio doesn't. The install command downloads the latest release from GitHub over HTTPS, verifies AltTabio's own signature before installing anything, puts the app in Applications or Program Files, and opens it. Every Mac release is signed with the same certificate, so macOS keeps your permissions across updates. It takes a minute. On a Mac, press Cmd+Space, type Terminal, and press Return. On Windows, press Start, type PowerShell, and press Enter. Then paste the command and press Return or Enter. Prefer not to run a command? You can download and verify it by hand on a Mac or on Windows."}},
-        {"@type": "Question", "name": "How does AltTabio update?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio checks GitHub once a day, installs newer releases automatically, and restarts while your computer is idle. You don't need to run the install command again. You can turn automatic updates off in Settings and check from the tray or menu bar icon instead."}},
-        {"@type": "Question", "name": "How do I get the built-in switcher back?", "acceptedAnswer": {"@type": "Answer", "text": "On Windows, right-click the AltTabio tray icon and choose Exit, or turn off Replace Alt+Tab or Replace Win+Tab in Settings. On a Mac, quit AltTabio from its menu bar icon, or turn off replacing Cmd+Tab in Settings."}},
-        {"@type": "Question", "name": "How do I uninstall it?", "acceptedAnswer": {"@type": "Answer", "text": "On Windows, turn off Start at sign-in if you enabled it, exit from the tray icon, and delete its folder (C:\\Program Files\\AltTabio by default). On a Mac, turn off Launch at login, quit AltTabio, delete AltTabio.app, and remove its settings and permissions. The docs have the command for that."}}
+        {"@type": "Question", "name": "Can I keep using my usual shortcut?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Hold Alt on Windows or ⌘ on Mac and tap Tab to cycle. Let go of Alt or ⌘ to switch. In the browser demo, hold Space instead. Your computer handles the usual shortcut before the page can."}},
+        {"@type": "Question", "name": "Is AltTabio free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. There’s no subscription, account, or advertising. AltTabio is open source under the MIT license."}},
+        {"@type": "Question", "name": "Does AltTabio collect my data?", "acceptedAnswer": {"@type": "Answer", "text": "No. Your window titles, previews, keystrokes, and settings stay on your computer. AltTabio doesn’t save previews or collect analytics. It contacts GitHub to check for and download updates. You can turn off automatic updates in Settings."}},
+        {"@type": "Question", "name": "Why use an install command?", "acceptedAnswer": {"@type": "Answer", "text": "One command downloads the latest release from GitHub, verifies its signature, installs AltTabio, and opens it. If verification fails, installation stops. Prefer to check the download yourself? Follow the manual steps for macOS or Windows."}},
+        {"@type": "Question", "name": "What permissions does AltTabio need on Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Accessibility lets AltTabio respond to ⌘Tab and bring windows forward, minimize them, or close them. Screen Recording is optional. It lets AltTabio show live previews. If you decline, you can still switch windows using the list. Review Mac permissions."}},
+        {"@type": "Question", "name": "Why does Windows ask for administrator access?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio uses administrator access to handle Alt+Tab before Windows does and to close an unresponsive app when you ask it to. Read about the Windows prompt."}},
+        {"@type": "Question", "name": "How do updates work?", "acceptedAnswer": {"@type": "Answer", "text": "By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again. To check manually, choose Check for Updates from the AltTabio icon in the Mac menu bar or Windows system tray."}},
+        {"@type": "Question", "name": "How do I get the built-in switcher back?", "acceptedAnswer": {"@type": "Answer", "text": "On Mac, choose Quit AltTabio from the menu bar. On Windows, right-click the tray icon and choose Exit. Your usual switcher returns immediately. You can also turn off individual shortcuts in Settings and leave AltTabio running."}},
+        {"@type": "Question", "name": "How do I uninstall AltTabio?", "acceptedAnswer": {"@type": "Answer", "text": "Turn off launching at login or sign-in, then quit AltTabio. On Mac, delete AltTabio from Applications. The Mac uninstall guide includes a command to remove saved settings and permissions. On Windows, delete the installation folder. It contains your settings too."}}
       ]
     }
   ]
 }
 </script>
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -137,279 +149,204 @@
     <path d="M6.5 8H15.5M12.5 5L15.5 8L12.5 11M18.5 4.75V11.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></g></symbol>
-  <symbol id="i-github" viewBox="0 0 256 256"><path fill="currentColor" d="M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 256 256"><path fill="currentColor" d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></symbol>
 <symbol id="i-moon" viewBox="0 0 256 256"><path fill="currentColor" d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></symbol>
-  <symbol id="i-arrow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></g></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></g></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></g></symbol>
-  <symbol id="i-terminal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l4.5 4.5L5 16.5M12 17h7"/></g></symbol>
 </svg>
 
-<header class="stage">
+<header class="site-head">
   <nav class="wrap nav" aria-label="Site">
     <a class="brand" href="./" aria-label="AltTabio home">
       <svg class="mark" viewBox="0 0 25 16" aria-hidden="true"><use href="#mark"/></svg>
-      <span>AltTabio</span>
+      AltTabio
     </a>
     <div class="navlinks">
       <a href="docs/">Docs</a>
       <a href="#faq">FAQ</a>
+      <a href="https://github.com/vibeslop/AltTabio">GitHub<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
     </div>
-    <div class="nav-tools">
-      <button class="icon-btn" id="theme-btn" type="button" aria-label="Use the dark appearance">
-        <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-moon"/></svg>
-      </button>
-      <a class="icon-btn nav-github" href="https://github.com/vibeslop/AltTabio" aria-label="AltTabio on GitHub">
-        <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-github"/></svg>
-      </a>
-      <a class="btn btn-sm btn-quiet nav-cta" href="#install">Install</a>
-    </div>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="Use the dark appearance">
+      <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-moon"/></svg>
+    </button>
   </nav>
 </header>
 
 <main id="main">
-  <section class="stage hero" aria-labelledby="hero-title">
-    <div class="wrap hero-copy">
-      <h1 id="hero-title">Stop tabbing past <em>the window you want.</em></h1>
-      <p class="sub">AltTabio replaces Alt+Tab and Cmd+Tab with a window list, previews, and 1–9 shortcuts. Free and open&nbsp;source.</p>
-      <div class="hero-get">
-        <div class="get-mac">
-          <div class="cmd hero-cmd">
-            <span class="p" aria-hidden="true">$</span>
-            <code id="hero-install-cmd">curl -fsSL https://vibeslop.github.io/AltTabio/install.sh | sh</code>
-            <button class="icon-btn copy-btn" type="button" data-copy="hero-install-cmd" aria-label="Copy the install command">
-              <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-              <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-              <span aria-hidden="true">Copy</span>
-            </button>
-            <span class="sr-only copy-status" aria-live="polite"></span>
-          </div>
-          <p class="hero-meta">Paste into Terminal and press Return · macOS 26 or later · <a href="#faq-terminal">Why a command?</a></p>
-        </div>
-        <div class="get-win">
-          <div class="cmd hero-cmd">
-            <span class="p" aria-hidden="true">&gt;</span>
-            <code id="hero-install-cmd-win">irm https://vibeslop.github.io/AltTabio/install.ps1 | iex</code>
-            <button class="icon-btn copy-btn" type="button" data-copy="hero-install-cmd-win" aria-label="Copy the install command">
-              <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-              <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-              <span aria-hidden="true">Copy</span>
-            </button>
-            <span class="sr-only copy-status" aria-live="polite"></span>
-          </div>
-          <p class="hero-meta">Paste into PowerShell and press Enter · Windows 10 and 11 · <a href="#faq-terminal">Why a command?</a></p>
-        </div>
-        <div class="get-other">
-          <div class="cta"><a class="btn only-other" href="#install">Install on your Mac or PC</a></div>
-          <p class="hero-meta">For Windows 10 and 11, and macOS 26 or later</p>
-        </div>
-      </div>
+  <section class="intro wrap" aria-labelledby="hero-title">
+    <a class="shortcut" href="#demo" aria-label="Try the window switcher">
+      <span class="cap modifier" aria-hidden="true">
+        <img src="images/cmd.webp" width="896" height="715" alt="" fetchpriority="high" />
+        <svg class="say-mac" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="8">
+          <path d="M32 32V20a12 12 0 1 0-12 12h60a12 12 0 1 0-12-12v60a12 12 0 1 0 12-12H20a12 12 0 1 0 12 12Z"/>
+        </svg>
+        <span class="say-win">Alt</span>
+      </span>
+      <span class="cap tab" aria-hidden="true">
+        <img src="images/tab.webp" width="1172" height="715" alt="" fetchpriority="high" />
+        <svg viewBox="0 0 128 80" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 40h81M61 12l28 28-28 28M117 7v66"/>
+        </svg>
+      </span>
+    </a>
+    <h1 id="hero-title">Switch windows <span>faster.</span></h1>
+    <p>Preview your open windows in AltTabio. Press a number to bring one forward.</p>
+    <div class="actions">
+      <a class="install-link" href="#install">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+        <span class="install-label">
+          <span class="say-mac">Install for macOS</span>
+          <span class="say-win">Install for Windows</span>
+        </span>
+        <span class="generic">Get AltTabio</span>
+      </a>
+      <a href="#demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 7.8v8.4l6.6-4.2Z" fill="currentColor"/></svg>Try it</a>
     </div>
-
-    <div class="wrap demo" id="demo">
-      <div class="demo-bar">
-        <div class="seg" role="group" aria-label="Show the switcher for">
-          <button type="button" data-os-pick="mac" aria-pressed="true">Mac</button>
-          <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
-        </div>
-        <p class="demo-keys" id="demo-keys"><span class="on-keys"><kbd data-k="digit">1</kbd>–<kbd data-k="digit">9</kbd> Try it</span><span class="on-touch">Tap a window</span></p>
-      </div>
-      <div class="desk" data-mode="mac">
-        <div class="desk-front" aria-hidden="true"></div>
-        <div class="sw" tabindex="0" role="group" aria-roledescription="switcher demo" aria-label="Try the switcher" aria-describedby="demo-keys"></div>
-        <button class="reopen" type="button" hidden>Show the switcher again</button>
-        <noscript><img class="desk-fallback" src="images/windows-zed.png" width="1600" height="847" alt="AltTabio on Windows 11: four numbered windows beside a live preview of its source in Zed." /></noscript>
-      </div>
-      <p class="sr-only" aria-live="polite" id="demo-status"></p>
-    </div>
+    <small>Free and open source <span>·</span> macOS &amp; Windows</small>
   </section>
 
-  <section id="features" class="sheet-up" aria-labelledby="features-title">
-    <div class="wrap">
-      <h2 id="features-title" class="display">Everything <span class="say-win">Alt+Tab</span><span class="say-mac">⌘&nbsp;Tab</span> should have been.</h2>
-      <!-- Each feature is a piece of the panel, drawn with the demo's styles. site.js adds the
-           Windows icons and lets the first piece answer to the pointer and the number keys. -->
-      <ul class="feats">
-        <li>
-          <div class="for-win" data-mode="windows">
-            <div class="sw fx fx-more fx-pick" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row"><span class="n">1</span><span class="ic" data-ic="photos"></span><span class="t">Beach weekend<small>Photos</small></span></div>
-                <div class="row"><span class="n">2</span><span class="ic" data-ic="web"></span><span class="t">Lisbon in three days<small>Browser</small></span></div>
-                <div class="row" aria-current="true"><span class="n">3</span><span class="ic" data-ic="mail"></span><span class="t">Inbox<small>Mail</small></span></div>
-                <div class="row"><span class="n">4</span><span class="ic" data-ic="notes"></span><span class="t">Packing for Lisbon<small>Notes</small></span></div>
-                <div class="row"><span class="n">5</span><span class="ic" data-ic="music"></span><span class="t">Morning<small>Music</small></span></div>
-              </div>
-              <span class="fx-key lit">3</span>
-            </div>
-            <h3>Press 1 to 9</h3><p>Keys 1 to 9 jump straight to the first nine windows, without stepping through the list.</p></div>
-          <div class="for-mac" data-mode="mac">
-            <div class="sw fx fx-more fx-pick" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row"><span class="n">1</span><span class="t">Lisbon in three days</span></div>
-                <div class="row"><span class="n">2</span><span class="t">Flights to Lisbon</span></div>
-                <div class="row" aria-current="true"><span class="n">3</span><span class="t">Recipe: green curry</span></div>
-                <div class="row"><span class="n">4</span><span class="t">Train times to Sintra</span></div>
-                <div class="row"><span class="n">5</span><span class="t">Casa Alfama — booking</span></div>
-                <div class="row"><span class="n">6</span><span class="t">Weather this week</span></div>              </div>
-              <span class="fx-key lit">3</span>
-            </div>
-            <h3>Press 1 to 9</h3><p>The first nine windows of the selected app are numbered 1 to 9. Press a number to jump straight to it.</p></div>
-        </li>
-        <li>
-          <div class="for-win" data-mode="windows">
-            <div class="sw fx" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row" aria-current="true"><span class="ic" data-ic="web"></span><span class="t">Lisbon in three days<small>Browser</small></span></div>
-                <div class="row"><span class="ic" data-ic="web"></span><span class="t">Flights to Lisbon<small>Browser</small></span></div>
-                <div class="row"><span class="ic" data-ic="notes"></span><span class="t">Packing for Lisbon<small>Notes</small></span></div>
-              </div>
-              <div class="fx-find"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>lisbon</span></div>
-            </div>
-            <h3>Type to find</h3><p>Hold Alt and type. The list narrows by title, app or number.</p></div>
-          <div class="for-mac" data-mode="mac">
-            <div class="sw fx fx-more" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row"><span class="n">1</span><span class="t">Lisbon in three days</span></div>
-                <div class="row" aria-current="true"><span class="n">2</span><span class="t">Recipe: green curry</span><span class="s">Minimized</span></div>
-                <div class="row"><span class="n">3</span><span class="t">Flights to Lisbon</span></div>
-                <div class="row"><span class="n">4</span><span class="t">Weather this week</span><span class="s">Other desktop</span></div>
-                <div class="row"><span class="n">5</span><span class="t">Train times to Sintra</span></div>
-                <div class="row"><span class="n">6</span><span class="t">Casa Alfama — booking</span><span class="s">Minimized</span></div>              </div>
-            </div>
-            <h3>Reach every window</h3><p>Minimized, hidden or on another desktop, each window is listed with a label that says which.</p></div>
-        </li>
-        <li>
-          <div class="for-win" data-mode="windows">
-            <div class="sw fx" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row"><span class="n">1</span><span class="ic" data-ic="photos"></span><span class="t">Beach weekend<small>Photos</small></span></div>
-                <div class="row" aria-current="true"><span class="n">2</span><span class="ic" data-ic="web"></span><span class="t">Lisbon in three days<small>Browser</small></span></div>
-              </div>
-              <div class="fx-acts"><span class="fx-act"><span class="fx-key">F4</span><small>Close</small></span><span class="fx-act"><span class="fx-key">F5</span><small>Minimize</small></span><span class="fx-act"><span class="fx-key">F6</span><small>Maximize</small></span><span class="fx-act"><span class="fx-key">F8</span><small>Terminate</small></span></div>
-            </div>
-            <h3>Act from the list</h3><p>Close, minimize, or maximize a window, or terminate its app, without leaving the switcher.</p></div>
-          <div class="for-mac" data-mode="mac">
-            <div class="sw fx" aria-hidden="true">
-              <div class="fx-rows">
-                <div class="row"><span class="n">1</span><span class="t">Lisbon in three days</span></div>
-                <div class="row" aria-current="true"><span class="n">2</span><span class="t">Flights to Lisbon</span></div>
-              </div>
-              <div class="fx-acts"><span class="fx-act"><span class="fx-key">W</span><small>Close</small></span><span class="fx-act"><span class="fx-key">M</span><small>Minimize</small></span><span class="fx-act"><span class="fx-key">H</span><small>Hide</small></span><span class="fx-act"><span class="fx-key">Q</span><small>Quit</small></span></div>
-            </div>
-            <h3>Act from the list</h3><p>Close or minimize the selected window, or hide or quit its app, right from the switcher.</p></div>
-        </li>
-      </ul>
-      <div id="about" class="pledge thirds">
-        <h2>Nothing to pay. Nothing collected.</h2>
-        <p>AltTabio is free, with no account and no ads. It goes online for one thing, to check for its own updates, and you can turn that off.</p>
+  <section class="demo wrap" id="demo" aria-labelledby="features">
+    <h2 id="features">Try the switcher</h2>
+    <div class="demo-bar">
+      <div class="seg" role="group" aria-label="Show the switcher for">
+        <button type="button" data-os-pick="mac" aria-pressed="true">macOS</button>
+        <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
       </div>
+      <div class="demo-keys" id="demo-keys">
+        <span class="on-keys">
+          <span>Hold <kbd data-key=" ">Space</kbd> and tap <kbd data-key="Tab">Tab</kbd></span>
+          <span class="key-detail"><span class="say-mac"><kbd>↑</kbd> <kbd>↓</kbd> Windows</span><span class="say-win">Type to search</span></span>
+          <span><kbd data-key="Enter">Enter</kbd> Switch</span>
+          <span><kbd data-key="Escape">Esc</kbd> Exit</span>
+        </span>
+        <span class="on-touch">Tap a window</span>
+      </div>
+    </div>
+    <div class="desk" data-mode="mac">
+      <div class="desk-front" aria-hidden="true"></div>
+      <div class="os-top" aria-hidden="true"></div>
+      <div class="sw" tabindex="0" role="group" aria-roledescription="switcher demo" aria-label="Try the switcher" aria-describedby="demo-keys"></div>
+      <div class="os-bottom" aria-hidden="true"></div>
+      <button class="reopen" type="button" hidden>Show the switcher again</button>
+      <noscript><img class="desk-fallback" src="images/windows-zed.png" width="1600" height="847" alt="AltTabio on Windows 11: four numbered windows beside a live preview of its source in Zed." /></noscript>
+    </div>
+    <p class="sr-only" aria-live="polite" id="demo-status"></p>
+    <a class="guide say-mac" href="docs/#shortcuts-mac">All keyboard shortcuts →</a>
+    <a class="guide say-win" href="docs/#shortcuts-windows">All keyboard shortcuts →</a>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <h2 id="install-title">Install AltTabio</h2>
+      <div class="seg" role="group" aria-label="Install on">
+        <button type="button" data-os-pick="mac" aria-pressed="true">macOS</button>
+        <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
+      </div>
+      <div class="install-options">
+        <div class="cmd install-cmd say-mac">
+          <span class="p" aria-hidden="true">$</span>
+          <code id="install-cmd">curl -fsSL https://vibeslop.github.io/AltTabio/install.sh | sh</code>
+          <button class="icon-btn copy-btn" type="button" data-copy="install-cmd" aria-label="Copy the install command">
+            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
+            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            <span aria-hidden="true">Copy</span>
+          </button>
+          <span class="sr-only copy-status" aria-live="polite"></span>
+        </div>
+        <p class="instruction say-mac">On macOS 26 or later, paste this command into Terminal and press Return.</p>
+        <div class="cmd install-cmd say-win">
+          <span class="p" aria-hidden="true">&gt;</span>
+          <code id="install-cmd-win">irm https://vibeslop.github.io/AltTabio/install.ps1 | iex</code>
+          <button class="icon-btn copy-btn" type="button" data-copy="install-cmd-win" aria-label="Copy the install command">
+            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
+            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+            <span aria-hidden="true">Copy</span>
+          </button>
+          <span class="sr-only copy-status" aria-live="polite"></span>
+        </div>
+        <p class="instruction say-win">On 64-bit Windows 10 or 11, paste this command into PowerShell and press Enter.</p>
+      </div>
+      <p class="guide"><a href="#faq-terminal">Why a command?</a>
+        <a class="say-mac" href="docs/#manual-mac">Manual install</a>
+        <a class="say-win" href="docs/#download-windows">Manual install</a>
+      </p>
     </div>
   </section>
 
   <section id="faq" aria-labelledby="faq-title">
     <div class="wrap thirds">
-      <div class="head">
+      <div class="faq-head">
+        <svg class="question-key" viewBox="0 0 86 72" aria-hidden="true">
+          <path d="M35.5 17.5C36 9 51 9 51 17.5C51 23 43 23 43 29" fill="none" stroke="#fffaf1" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="43" cy="36" r="2.6" fill="#fffaf1"/>
+        </svg>
         <h2 id="faq-title">Questions</h2>
+        <a href="docs/">Read the docs <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       </div>
       <div class="faq">
-        <details>
-          <summary>Is AltTabio really free?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>Yes. AltTabio is open-source software under the MIT license. No trial, no ads, no account, and no paid version.</p></div>
+        <details id="faq-shortcuts">
+          <summary>Can I keep using my usual shortcut?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>Yes. Hold <kbd>Alt</kbd> on Windows or <kbd>⌘</kbd> on Mac and tap <kbd>Tab</kbd> to cycle. Let go of Alt or ⌘ to switch.</p>
+            <p>In the <a href="#demo">browser demo</a>, hold <kbd>Space</kbd> instead. Your computer handles the usual shortcut before the page can.</p>
+          </div>
         </details>
-        <details>
-          <summary>Does it collect any data?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>No. AltTabio has no tracking. It contacts GitHub only to check for and download its own updates, and those requests send nothing about your windows, what you type, or your settings. You can turn automatic updates off in Settings and still check yourself. The <a href="https://github.com/vibeslop/AltTabio">source code</a> is public, so anyone can read it.</p></div>
+        <details id="faq-price">
+          <summary>Is AltTabio free?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>Yes. There’s no subscription, account, or advertising. AltTabio is open source under the <a href="https://github.com/vibeslop/AltTabio/blob/main/LICENSE">MIT license</a>.</p>
+          </div>
         </details>
-        <details>
-          <summary>Why does Windows ask for administrator permission?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>AltTabio needs it to see Alt+Tab before Windows does and to close a frozen program when you ask. Those are the only reasons.</p></div>
-        </details>
-        <details>
-          <summary>Why does the Mac version ask for Accessibility and Screen Recording?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>Accessibility lets AltTabio see Cmd+Tab before macOS does and raise, minimize, or close windows. Screen Recording is only for window previews, which are never saved or sent. AltTabio asks for it after your first Cmd+Tab, and the list still works without it.</p></div>
+        <details id="about">
+          <summary>Does AltTabio collect my data?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>No. Your window titles, previews, keystrokes, and settings stay on your computer. AltTabio doesn’t save previews or collect analytics.</p>
+            <p>It contacts GitHub to check for and download updates. You can turn off automatic updates in Settings.</p>
+          </div>
         </details>
         <details id="faq-terminal">
-          <summary>Why install with a command?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>Apple and Windows block or warn about browser downloads unless a developer pays a yearly fee, and AltTabio doesn't. The install command downloads the latest release from GitHub over HTTPS, verifies AltTabio's own signature before installing anything, puts the app in Applications or Program Files, and opens it. Every Mac release is signed with the same certificate, so macOS keeps your permissions across updates.</p><p>It takes a minute. On a Mac, press Cmd+Space, type Terminal, and press Return. On Windows, press Start, type PowerShell, and press Enter. Then paste the command and press Return or Enter.</p><p>Prefer not to run a command? You can download and verify it by hand on a <a href="docs/#manual-mac">Mac</a> or on <a href="docs/#download-windows">Windows</a>.</p></div>
+          <summary>Why use an install command?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>One command downloads the latest release from GitHub, verifies its signature, installs AltTabio, and opens it. If verification fails, installation stops.</p>
+            <p>Prefer to check the download yourself? Follow the manual steps for <a href="docs/#manual-mac">macOS</a> or <a href="docs/#download-windows">Windows</a>.</p>
+          </div>
         </details>
-        <details>
-          <summary>How does AltTabio update?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>AltTabio checks GitHub once a day, installs newer releases automatically, and restarts while your computer is idle. You don't need to run the install command again. You can turn automatic updates off in Settings and check from the tray or menu bar icon instead.</p></div>
+        <details id="faq-mac">
+          <summary>What permissions does AltTabio need on Mac?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p><strong>Accessibility</strong> lets AltTabio respond to ⌘Tab and bring windows forward, minimize them, or close them.</p>
+            <p><strong>Screen Recording</strong> is optional. It lets AltTabio show live previews. If you decline, you can still switch windows using the list. <a href="docs/#permissions-mac">Review Mac permissions</a>.</p>
+          </div>
         </details>
-        <details>
+        <details id="faq-windows">
+          <summary>Why does Windows ask for administrator access?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>AltTabio uses administrator access to handle Alt+Tab before Windows does and to close an unresponsive app when you ask it to. <a href="docs/#permissions-windows">Read about the Windows prompt</a>.</p>
+          </div>
+        </details>
+        <details id="faq-updates">
+          <summary>How do updates work?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again.</p>
+            <p>To check manually, choose <strong>Check for Updates</strong> from the AltTabio icon in the Mac menu bar or Windows system tray.</p>
+          </div>
+        </details>
+        <details id="faq-restore">
           <summary>How do I get the built-in switcher back?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>On Windows, right-click the AltTabio tray icon and choose Exit, or turn off Replace Alt+Tab or Replace Win+Tab in Settings.</p><p>On a Mac, quit AltTabio from its menu bar icon, or turn off replacing Cmd+Tab in Settings.</p></div>
+          <div class="ans">
+            <p>On <strong>Mac</strong>, choose <strong>Quit AltTabio</strong> from the menu bar. On <strong>Windows</strong>, right-click the tray icon and choose <strong>Exit</strong>. Your usual switcher returns immediately.</p>
+            <p>You can also turn off individual shortcuts in Settings and leave AltTabio running.</p>
+          </div>
         </details>
-        <details>
-          <summary>How do I uninstall it?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans"><p>On Windows, turn off Start at sign-in if you enabled it, exit from the tray icon, and delete its folder (<code class="inline">C:\Program Files\AltTabio</code> by default).</p><p>On a Mac, turn off Launch at login, quit AltTabio, delete <code class="inline">AltTabio.app</code>, and remove its settings and permissions. The <a href="docs/#uninstall">docs</a> have the command for that.</p></div>
+        <details id="faq-uninstall">
+          <summary>How do I uninstall AltTabio?<span class="plus" aria-hidden="true"></span></summary>
+          <div class="ans">
+            <p>Turn off launching at login or sign-in, then quit AltTabio.</p>
+            <p>On <strong>Mac</strong>, delete AltTabio from Applications. The <a href="docs/#uninstall-mac">Mac uninstall guide</a> includes a command to remove saved settings and permissions.</p>
+            <p>On <strong>Windows</strong>, delete the <a href="docs/#uninstall-windows">installation folder</a>. It contains your settings too.</p>
+          </div>
         </details>
       </div>
-    </div>
-  </section>
-
-  <section class="stage closing sheet-up" id="install" aria-labelledby="closing-title">
-    <div class="wrap closing-grid">
-      <div>
-      <h2 id="closing-title" class="display">Switch to the window you meant.</h2>
-      <div class="cmd closing-cmd only-mac">
-        <span class="p" aria-hidden="true">$</span>
-        <code id="closing-install-cmd">curl -fsSL https://vibeslop.github.io/AltTabio/install.sh | sh</code>
-        <button class="icon-btn copy-btn" type="button" data-copy="closing-install-cmd" aria-label="Copy the install command">
-          <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-          <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-          <span aria-hidden="true">Copy</span>
-        </button>
-        <span class="sr-only copy-status" aria-live="polite"></span>
-      </div>
-      <p class="hero-meta only-mac">Open Terminal, paste it and press Return.</p>
-      <div class="cmd closing-cmd only-win">
-        <span class="p" aria-hidden="true">&gt;</span>
-        <code id="closing-install-cmd-win">irm https://vibeslop.github.io/AltTabio/install.ps1 | iex</code>
-        <button class="icon-btn copy-btn" type="button" data-copy="closing-install-cmd-win" aria-label="Copy the install command">
-          <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-          <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-          <span aria-hidden="true">Copy</span>
-        </button>
-        <span class="sr-only copy-status" aria-live="polite"></span>
-      </div>
-      <p class="hero-meta only-win">Open PowerShell, paste it and press Enter.</p>
-      <div class="cta">
-        <a class="btn only-mac" href="docs/#install-mac"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"/></svg>Install on Mac</a>
-        <a class="btn only-win" href="docs/#install-windows"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Install on Windows</a>
-        <a class="link only-mac" href="docs/#install-windows">Also for Windows <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        <a class="link only-win" href="docs/#install-mac">Also for Mac <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      </div>
-      </div>
-      <!-- The app's icon, as key_svg() in scripts/build-icons.py draws it, with its colours as
-           custom properties: pressing it steps through the app's own icon colours. -->
-      <button class="closing-key" type="button" aria-label="Change the key's colour">
-        <svg viewBox="112 108 800 800" aria-hidden="true">
-          <defs>
-            <linearGradient id="key-skirt" x1="0" y1="246" x2="0" y2="770" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color: var(--key-skirt-top)"/><stop offset="1" style="stop-color: var(--key-skirt-bottom)"/></linearGradient>
-            <linearGradient id="key-face" x1="0" y1="256" x2="0" y2="686" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color: var(--key-face-top)"/><stop offset="1" style="stop-color: var(--key-face-bottom)"/></linearGradient>
-            <radialGradient id="key-dish" cx="512" cy="471" r="415.52" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 471) scale(1 .62) translate(0 -471)"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".08"/></radialGradient>
-            <linearGradient id="key-sheen" x1="141" y1="0" x2="883" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff" stop-opacity=".6"/><stop offset=".88" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-            <mask id="key-top-edge" maskUnits="userSpaceOnUse" x="-100" y="-100" width="1300" height="1300"><g fill="#fff"><rect x="141" y="256" width="742" height="430" rx="90"/></g><g fill="#000"><rect x="141" y="258" width="742" height="430" rx="90"/></g></mask>
-            <clipPath id="key-face-clip"><rect x="141" y="256" width="742" height="430" rx="90"/></clipPath>
-            <!-- The key's foot stays where it is while the cap sinks into it; above it the cap is free. -->
-            <clipPath id="key-foot"><rect x="0" y="0" width="1024" height="600"/><rect x="127" y="246" width="770" height="524" rx="104"/></clipPath>
-          </defs>
-          <g clip-path="url(#key-foot)">
-            <g class="key-cap">
-              <rect x="127" y="246" width="770" height="524" rx="104" fill="url(#key-skirt)"/>
-              <rect x="141" y="256" width="742" height="430" rx="90" fill="url(#key-face)"/>
-              <rect x="141" y="256" width="742" height="430" rx="90" fill="url(#key-dish)"/>
-              <g mask="url(#key-top-edge)"><rect x="-100" y="-100" width="1300" height="1300" fill="url(#key-sheen)"/></g>
-              <g clip-path="url(#key-face-clip)"><path class="key-legend" d="M275 471H579M465 357L579 471L465 585M735 340V602" fill="none" stroke-width="75" stroke-linecap="round" stroke-linejoin="round"/></g>
-            </g>
-          </g>
-          <rect class="key-ring" x="115" y="234" width="794" height="548" rx="116" fill="none" stroke-width="8"/>
-        </svg>
-      </button>
-      <span class="sr-only" id="key-colour" aria-live="polite"></span>
     </div>
   </section>
 

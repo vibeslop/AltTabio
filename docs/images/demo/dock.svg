@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 100">
+  <defs>
+    <linearGradient id="glass" x2=".15" y2="1">
+      <stop stop-color="#fff" stop-opacity=".55"/><stop offset=".44" stop-color="#fff" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#061038" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="sea" x2=".4" y2="1">
+      <stop stop-color="#46f4ff"/><stop offset=".6" stop-color="#137dfd"/><stop offset="1" stop-color="#3736c5"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#dbeaff"/>
+    </linearGradient>
+    <path id="tile" d="M50 5C87 5 95 13 95 50S87 95 50 95 5 87 5 50 13 5 50 5"/>
+    <g id="base">
+      <use href="#tile" y="2" fill="#141334" opacity=".25"/>
+      <use href="#tile" fill="currentColor"/>
+      <use href="#tile" fill="url(#glass)" stroke="white" stroke-opacity=".55" stroke-width="2"/>
+    </g>
+    <g id="shine">
+      <path fill="#fff" opacity=".14" d="M9 53Q50 38 91 45Q92 7 50 8T9 53"/>
+    </g>
+  </defs>
+  <g fill="url(#paper)" stroke-linecap="round" stroke-linejoin="round">
+    <g>
+      <use href="#base" color="#7739fa"/>
+      <path d="M22 38H78L81 75Q50 82 19 75Z"/>
+      <path d="M36 37V32A14 14 0 0 1 64 32V37" stroke="white" stroke-width="6" fill="none"/>
+      <path fill="#7636e8" d="M50 43L54 54 66 58 54 62 50 73 46 62 34 58 46 54Z"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(100)">
+      <use href="#base" color="#00b978"/>
+      <rect x="16" y="28" width="46" height="44" rx="12"/>
+      <path d="M66 41L84 30V70L66 59Z"/><circle cx="39" cy="50" r="11" fill="#05b884"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(200)">
+      <use href="#base" color="#166cf7"/>
+      <path d="M17 31Q17 25 24 25H41L50 35H77Q83 35 83 41V70Q83 77 76 77H24Q17 77 17 70Z"/>
+      <path d="M17 48H83V70Q83 77 76 77H24Q17 77 17 70Z" fill="#6ce1ff"/>
+      <path d="M41 60H59" stroke="#086bc2" stroke-width="5"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(300)">
+      <use href="#base" color="#5561ed"/>
+      <path d="M14 44L84 18 67 82 46 64 33 77 32 55Z"/>
+      <path fill="#8eb2fc" d="M32 55L75 26 42 60 33 77Z"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(400)">
+      <use href="#base" color="#27baad"/>
+      <path d="M15 35L38 25 62 36 85 26V68L62 79 38 68 15 78Z"/>
+      <path d="M38 25L62 36V79L38 68Z" fill="#93d3d8"/>
+      <path fill="#ff5539" d="M52 61Q32 42 32 33A20 20 0 0 1 72 33Q72 42 52 61"/><circle cx="52" cy="33" r="8"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(500)">
+      <use href="#base" color="#28bd47"/>
+      <path d="M23 70Q12 61 15 46Q18 21 50 21T85 47Q85 76 44 76L22 84Z"/>
+      <path d="M32 44H66M32 56H53" stroke="#26b85b" stroke-width="6"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(600)">
+      <use href="#base" color="#f62657"/>
+      <circle cx="50" cy="50" r="34" fill="#9d083f" opacity=".4"/>
+      <path d="M26 45V55M38 34V66M50 23V77M62 39V61M74 46V54" stroke="white" stroke-width="7"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(700)">
+      <use href="#base" color="#ffa900"/>
+      <rect x="21" y="20" width="58" height="62" rx="8"/>
+      <path d="M35 16V26M65 16V26" stroke="#b45507" stroke-width="6"/>
+      <path d="M32 41H68M32 54H68M32 67H51" stroke="#ff9e13" stroke-width="5"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(800)">
+      <use href="#base" color="#fff6e9"/>
+      <rect x="17" y="18" width="66" height="64" rx="13" fill="#ff9467"/>
+      <circle cx="61" cy="38" r="11" fill="#fff083"/>
+      <path d="M17 60L37 38 74 81H30Q17 81 17 68Z" fill="#b83fe7"/>
+      <path d="M17 69L47 53 61 62 83 48V69Q83 82 70 82H30Q17 82 17 69Z" fill="#5544e1"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(900)">
+      <use href="#base" color="#fa6740"/><circle cx="50" cy="50" r="31"/>
+      <path d="M32 50L45 63 68 37" stroke="#fc6133" stroke-width="8" fill="none"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(1000)">
+      <use href="#base" color="#0865e5"/><circle cx="50" cy="50" r="36" fill="url(#sea)"/>
+      <g fill="none" stroke="white" stroke-width="4" transform="rotate(28 50 50)">
+        <circle cx="50" cy="50" r="32"/><ellipse cx="50" cy="50" rx="15" ry="32"/>
+        <path d="M20 40Q50 46 80 40M20 60Q50 54 80 60"/>
+      </g>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(1100)">
+      <use href="#base" color="#687686"/>
+      <path d="M22 32H78M22 50H78M22 68H78" stroke="#233043" stroke-width="7"/>
+      <circle cx="38" cy="32" r="9"/><circle cx="65" cy="50" r="9"/><circle cx="46" cy="68" r="9"/>
+      <use href="#shine"/>
+    </g>
+    <g transform="translate(1200)">
+      <path d="M15 21H85L76 89Q50 97 24 89Z" fill="url(#paper)" stroke="#fff" stroke-width="3"/>
+      <path d="M35 37L39 78M50 37V78M65 37L61 78" stroke="#9aa8bb" stroke-width="6"/>
+      <ellipse cx="50" cy="20" rx="35" ry="9" fill="#7889a6" stroke="#f9ffff" stroke-width="4"/>
+    </g>
+  </g>
+</svg>
