@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="ice" cx=".34" cy=".09" r=".92">
+      <stop stop-color="#f2ffff"/><stop offset=".55" stop-color="#b5deff"/><stop offset="1" stop-color="#7d96ef"/>
+    </radialGradient>
+    <linearGradient id="silk" x2=".91" y2=".35">
+      <stop stop-color="#60edff"/><stop offset=".14" stop-color="#2b95fe"/>
+      <stop offset=".32" stop-color="#203bd9"/><stop offset=".52" stop-color="#17177b"/>
+      <stop offset=".73" stop-color="#425cf5"/><stop offset=".91" stop-color="#48caff"/><stop offset="1" stop-color="#c9fffe"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".2" y2="1">
+      <stop stop-color="#edffff"/><stop offset=".15" stop-color="#46cbff"/><stop offset=".43" stop-color="#106bfb"/>
+      <stop offset=".76" stop-color="#132cb1"/><stop offset="1" stop-color="#16146b"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="1" y1="1" x2=".15" y2=".08">
+      <stop stop-color="#091656"/><stop offset=".37" stop-color="#1336ce"/><stop offset=".73" stop-color="#1e92ff"/><stop offset="1" stop-color="#92fcff"/>
+    </linearGradient>
+    <path id="loop" d="M-230 830C226 825 96 44 534 88S1289 1084 1746 235L1820 1110H-250Z"/>
+    <path id="arc" d="M-90 936C438 1064 569 624 1012 242S1378 518 1770 575V1140H-90Z"/>
+  </defs>
+  <path fill="url(#ice)" d="M0 0H1600V900H0Z"/>
+  <g stroke="#d8fcff" stroke-opacity=".64" stroke-width="2">
+    <use href="#arc" fill="url(#silk)" transform="translate(24 -75)"/>
+    <use href="#arc" fill="url(#fold)" transform="translate(56 -54)"/>
+    <use href="#arc" fill="url(#silk)"/>
+    <use href="#loop" fill="url(#rim)" transform="translate(-90 0)"/>
+    <use href="#loop" fill="url(#silk)" transform="translate(-42 26)"/>
+    <use href="#loop" fill="url(#fold)" transform="translate(4 63)"/>
+    <use href="#loop" fill="url(#rim)" transform="translate(52 110)"/>
+    <path fill="url(#silk)" d="M-40 938C230 788 87 223 530 432S1170 1084 1728 138V980Z"/>
+    <path fill="url(#rim)" d="M-60 951C430 892 243 578 720 683S1232 941 1696 339V980Z"/>
+    <path fill="url(#fold)" d="M-70 978C416 939 386 668 828 760S1386 899 1696 441V990Z"/>
+  </g>
+</svg>

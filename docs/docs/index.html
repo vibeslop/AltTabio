@@ -6,8 +6,8 @@
 <title>AltTabio Docs: install, shortcuts, and settings for Windows and Mac</title>
 <meta name="description" content="How to install, verify, use, update, and uninstall AltTabio on Windows and Mac: every shortcut and setting, the permissions it asks for, and how it differs from the built-in switcher." />
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-<meta name="theme-color" content="#090d16" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#171716" media="(prefers-color-scheme: dark)" />
 <meta name="color-scheme" content="light dark" />
 <link rel="canonical" href="https://vibeslop.github.io/AltTabio/docs/" />
 <link rel="alternate" type="application/atom+xml" title="AltTabio releases" href="https://github.com/vibeslop/AltTabio/releases.atom" />
@@ -24,7 +24,7 @@
 <meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="AltTabio: Stop tabbing past the window you want. The Mac switcher open over a desktop, with numbered windows." />
+<meta property="og:image:alt" content="AltTabio. Switch windows faster. A white Command key and an orange Tab key." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="AltTabio Docs" />
 <meta name="twitter:description" content="Install, shortcuts, settings, permissions, updates, and uninstall for AltTabio on Windows and Mac." />
@@ -85,7 +85,7 @@
 }
 </script>
 </head>
-<body>
+<body class="manual">
 <a class="skip" href="#main">Skip to content</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -93,7 +93,6 @@
     <rect x=".625" y=".625" width="23.75" height="14.75" rx="4" fill="none" stroke="currentColor" stroke-width="1.25"/>
     <path d="M6.5 8H15.5M12.5 5L15.5 8L12.5 11M18.5 4.75V11.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
-  <symbol id="i-github" viewBox="0 0 256 256"><path fill="currentColor" d="M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 256 256"><path fill="currentColor" d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></symbol>
   <symbol id="i-moon" viewBox="0 0 256 256"><path fill="currentColor" d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></g></symbol>
@@ -105,22 +104,18 @@
   <nav class="wrap nav" aria-label="Site">
     <a class="brand" href="../" aria-label="AltTabio home">
       <svg class="mark" viewBox="0 0 25 16" aria-hidden="true"><use href="#mark"/></svg>
-      <span>AltTabio</span>
+      AltTabio
     </a>
     <div class="navlinks">
       <a href="./" aria-current="page">Docs</a>
       <a href="../#faq">FAQ</a>
+      <a class="nav-cta" data-only="windows" href="#install-windows">Install</a>
+      <a class="nav-cta" data-only="mac" href="#install-mac">Install</a>
+      <a class="nav-github" href="https://github.com/vibeslop/AltTabio">GitHub<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
     </div>
-    <div class="nav-tools">
-      <button class="icon-btn" id="theme-btn" type="button" aria-label="Use the dark appearance">
-        <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-moon"/></svg>
-      </button>
-      <a class="icon-btn nav-github" href="https://github.com/vibeslop/AltTabio" aria-label="AltTabio on GitHub">
-        <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-github"/></svg>
-      </a>
-      <a class="btn btn-sm btn-quiet nav-cta" data-only="windows" href="#install-windows">Install</a>
-      <a class="btn btn-sm btn-quiet nav-cta" data-only="mac" href="#install-mac">Install</a>
-    </div>
+    <button class="icon-btn" id="theme-btn" type="button" aria-label="Use the dark appearance">
+      <svg viewBox="0 0 256 256" aria-hidden="true"><use href="#i-moon"/></svg>
+    </button>
   </nav>
 </header>
 
