@@ -98,14 +98,12 @@ impl App {
             client,
             (point.x, point.y),
             dpi,
-            self.settings.appearance.compact_list,
+            self.settings.appearance.list_style(),
         );
         self.hover_selection
             .after_wheel((screen_point.x, screen_point.y));
-        let visible_rows = self.renderer.visible_row_count(
-            self.settings.appearance.compact_list,
-            self.session.filter_visible(),
-        );
+        let layout = self.settings.appearance.list_style().resolve(dpi, client);
+        let visible_rows = layout.visible_rows(client.1, self.session.filter_visible());
         let effect = if gesture {
             self.session
                 .handle_gesture_wheel(behavior, delta, visible_rows)
@@ -181,7 +179,7 @@ impl App {
                 client,
                 (cursor.x, cursor.y),
                 dpi,
-                self.settings.appearance.compact_list,
+                self.settings.appearance.list_style(),
             )
         });
         if in_list {
@@ -259,7 +257,7 @@ impl App {
             client,
             mouse_coordinates(lparam),
             window_dpi,
-            self.settings.appearance.compact_list,
+            self.settings.appearance.list_style(),
         )
     }
 

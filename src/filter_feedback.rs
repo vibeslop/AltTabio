@@ -1,7 +1,7 @@
 //! The active query's footer and the task viewport above it.
 
 use crate::dialog_layout::{Rect, scale};
-use crate::overlay_layout::{OverlayLayout, for_compact_list, layout_dpi, layout_scale};
+use crate::overlay_layout::OverlayLayout;
 
 pub const FOOTER_HEIGHT: f32 = 32.0;
 
@@ -24,10 +24,9 @@ pub fn list_height(client_height: f32, layout: OverlayLayout, filter_visible: bo
     clippy::cast_possible_truncation,
     reason = "monitor dimensions and rounded on-screen coordinates fit i32 and f32"
 )]
-pub fn popup_bounds(panel: Rect, window_dpi: u32, compact_list: bool) -> Option<Rect> {
-    let dpi = u32::from(layout_dpi(window_dpi));
-    let factor = layout_scale(window_dpi);
-    let layout = for_compact_list(compact_list);
+pub fn popup_bounds(panel: Rect, layout: OverlayLayout) -> Option<Rect> {
+    let dpi = u32::from(layout.dpi);
+    let factor = layout.scale();
     let padding = (layout.outer_padding * factor).round() as i32;
     let client_width = panel.width as f32 / factor;
     let list_width = layout
@@ -50,6 +49,7 @@ pub fn popup_bounds(panel: Rect, window_dpi: u32, compact_list: bool) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay_layout::{ListStyle, for_compact_list};
     use crate::overlay_window::overlay_bounds;
 
     #[test]
@@ -85,12 +85,16 @@ mod tests {
             for dpi in [96, 120, 144, 168, 192, 288] {
                 for compact in [false, true] {
                     let panel = overlay_bounds(work_area);
-                    let bounds = popup_bounds(panel, dpi, compact);
+                    let layout = ListStyle {
+                        compact,
+                        scale: crate::settings::ListScale::Normal,
+                    }
+                    .resolve(dpi, (panel.width, panel.height));
+                    let bounds = popup_bounds(panel, layout);
                     assert!(bounds.is_some());
                     let Some(bounds) = bounds else { continue };
                     assert!(panel.contains(bounds));
-                    let layout = for_compact_list(compact);
-                    let factor = layout_scale(dpi);
+                    let factor = layout.scale();
                     let height = list_height(panel.height as f32 / factor, layout, true);
                     let rows = layout.visible_row_count(height);
                     assert!(rows <= layout.visible_row_count(panel.height as f32 / factor));
@@ -112,7 +116,7 @@ mod tests {
     fn edge_pinned_panels_retain_the_footer_and_idle_lists_reclaim_its_space() {
         for compact in [false, true] {
             let panel = Rect::new(0, 0, 900, 600);
-            assert!(popup_bounds(panel, 96, compact).is_some());
+            assert!(popup_bounds(panel, for_compact_list(compact)).is_some());
             let layout = for_compact_list(compact);
             assert!((list_height(600.0, layout, false) - 600.0).abs() < f32::EPSILON);
             let active = list_height(600.0, layout, true);

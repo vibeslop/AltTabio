@@ -66,7 +66,7 @@ impl App {
             self.preview = Some(DwmPreview::new(
                 self.hwnd,
                 self.settings.appearance.full_desktop_preview,
-                self.settings.appearance.compact_list,
+                self.settings.appearance.list_style(),
             ));
         }
     }

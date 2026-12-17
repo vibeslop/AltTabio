@@ -1,5 +1,5 @@
 use crate::win32::monitor_info;
-use alttabio::overlay_layout::{for_compact_list, layout_scale};
+use alttabio::overlay_layout::ListStyle;
 use alttabio::preview_layout::{
     Rect as LayoutRect, Size as LayoutSize, calculate, workspace_to_screen,
 };
@@ -25,18 +25,18 @@ pub struct DwmPreview {
     thumbnail: Option<isize>,
     frame: Option<RECT>,
     full_desktop: bool,
-    compact_list: bool,
+    style: ListStyle,
 }
 
 impl DwmPreview {
-    pub fn new(destination: HWND, full_desktop: bool, compact_list: bool) -> Self {
+    pub fn new(destination: HWND, full_desktop: bool, style: ListStyle) -> Self {
         Self {
             destination,
             source: HWND::default(),
             thumbnail: None,
             frame: None,
             full_desktop,
-            compact_list,
+            style,
         }
     }
 
@@ -87,8 +87,8 @@ impl DwmPreview {
             // SAFETY: destination is the live overlay window and the call returns a scalar DPI.
             GetDpiForWindow(self.destination)
         };
-        let scale = layout_scale(window_dpi);
-        let layout = for_compact_list(self.compact_list);
+        let layout = self.style.resolve(window_dpi, (width, height));
+        let scale = layout.scale();
         let logical_width = width as f32 / scale;
         let list_right = (layout.list_width(logical_width, scale) * scale).round() as i32;
         let host = RECT {

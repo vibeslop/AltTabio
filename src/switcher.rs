@@ -1921,7 +1921,16 @@ mod tests {
         }
         assert_eq!(session.switcher().selected_visible_index(), Some(5));
         assert_eq!(session.switcher().visible_range(2), 4..6);
-        let hit = hit_test_pixels(session.switcher_mut(), (900, 168), (100, 50), 96, false);
+        let hit = hit_test_pixels(
+            session.switcher_mut(),
+            (900, 168),
+            (100, 50),
+            96,
+            crate::overlay_layout::ListStyle {
+                compact: false,
+                scale: crate::settings::ListScale::Normal,
+            },
+        );
         assert_eq!(hit, Some(TaskListHit::Task(5)));
         assert_eq!(
             session.handle_input(InputAction::ActivateVisiblePosition(5)),

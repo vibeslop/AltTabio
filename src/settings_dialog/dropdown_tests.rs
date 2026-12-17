@@ -57,7 +57,7 @@ fn captured_outside_click_activates_the_settings_control() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     host.state_mut()?.select_category(Category::Appearance)?;
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         let (combo, checkbox) = {
             let state = host.state_mut()?;
             (
@@ -81,7 +81,7 @@ fn captured_outside_click_activates_the_settings_control() -> Result<()> {
 fn captured_outside_click_selects_a_category() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         host.state_mut()?.select_category(Category::Appearance)?;
         let (combo, navigation) = {
             let state = host.state_mut()?;
@@ -124,7 +124,7 @@ fn captured_click_on_the_open_combo_only_closes_it() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     host.state_mut()?.select_category(Category::Appearance)?;
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         let combo = host.state_mut()?.controls.get(Control::Selector(selector));
         captured_click(dialog.window(), combo, combo)?;
     }
@@ -180,7 +180,7 @@ fn queued_focus_reveal_keeps_the_open_dropdown_open() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     host.state_mut()?.select_category(Category::Appearance)?;
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         let combo = host.state_mut()?.controls.get(Control::Selector(selector));
         // SAFETY: reproduce the native click sequence: focus queues reveal work, then
         // the same click opens the list before that posted work reaches the dialog.
@@ -286,7 +286,7 @@ fn clicking_from_one_dropdown_to_the_other_keeps_the_second_open() -> Result<()>
 }
 
 #[test]
-fn clicking_popup_rows_commits_the_theme_and_icon_choices() -> Result<()> {
+fn clicking_popup_rows_commits_appearance_choices() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     {
@@ -298,7 +298,7 @@ fn clicking_popup_rows_commits_the_theme_and_icon_choices() -> Result<()> {
         state.select_category(Category::Appearance)?;
         state.sync_save_enabled();
     }
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         let combo = host.state_mut()?.controls.get(Control::Selector(selector));
         // SAFETY: open only this test's real native popup.
         unsafe {
@@ -345,6 +345,12 @@ fn clicking_popup_rows_commits_the_theme_and_icon_choices() -> Result<()> {
             Selector::Icon => {
                 assert_eq!(state.current_settings().appearance.icon, IconColor::Copper);
             }
+            Selector::ListScale => {
+                assert_eq!(
+                    state.current_settings().appearance.list_scale,
+                    alttabio::settings::ListScale::Large
+                );
+            }
             Selector::Language => panic!("this appearance-only test does not select a language"),
         }
     }
@@ -357,7 +363,7 @@ fn enter_commits_a_keyboard_choice_without_extra_clicks() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     host.state_mut()?.select_category(Category::Appearance)?;
-    for selector in [Selector::Theme, Selector::Icon] {
+    for selector in [Selector::Theme, Selector::Icon, Selector::ListScale] {
         let combo = host.state_mut()?.controls.get(Control::Selector(selector));
         // SAFETY: open and choose the second native entry using keyboard messages.
         unsafe {
@@ -399,6 +405,9 @@ fn enter_commits_a_keyboard_choice_without_extra_clicks() -> Result<()> {
         assert!(match selector {
             Selector::Theme => state.current_settings().appearance.theme == Theme::Light,
             Selector::Icon => state.current_settings().appearance.icon == IconColor::Copper,
+            Selector::ListScale =>
+                state.current_settings().appearance.list_scale
+                    == alttabio::settings::ListScale::Large,
             Selector::Language => panic!("this appearance-only test does not select a language"),
         });
     }

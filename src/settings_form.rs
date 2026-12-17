@@ -4,7 +4,7 @@ pub use layout::{SettingsLayout, SettingsPages};
 
 use crate::dialog_layout::{Rect, scale};
 use crate::localization::{Language, tr};
-use crate::settings::{IconColor, Settings, Theme};
+use crate::settings::{IconColor, ListScale, Settings, Theme};
 
 pub const SELECTOR_ITEM_HEIGHT: i32 = 32;
 pub const SELECTOR_WIDTH: i32 = 160;
@@ -216,6 +216,8 @@ impl Category {
                 Label(Selector::Icon),
                 D(Selector::Icon),
                 S(Section::WindowList),
+                Label(Selector::ListScale),
+                D(Selector::ListScale),
                 C(CompactList),
                 C(LargeIcons),
                 C(ShowNumbers),
@@ -369,6 +371,10 @@ pub const THEME_CHOICES: Choices<Theme> = Choices {
     values: &[Theme::Auto, Theme::Light, Theme::Dark],
     name: Theme::as_ini_value,
 };
+pub const LIST_SCALE_CHOICES: Choices<ListScale> = Choices {
+    values: &ListScale::ALL,
+    name: ListScale::as_ini_value,
+};
 pub const ICON_CHOICES: Choices<IconColor> = Choices {
     values: &IconColor::ALL,
     name: IconColor::as_ini_value,
@@ -383,14 +389,18 @@ pub enum Selector {
     Theme,
     Icon,
     Language,
+    ListScale,
 }
 
 impl Selector {
+    pub const ALL: [Self; 4] = [Self::Theme, Self::Icon, Self::Language, Self::ListScale];
+
     #[must_use]
     fn label(self) -> &'static str {
         tr(match self {
             Self::Theme => "Theme",
             Self::Icon => "App icon",
+            Self::ListScale => "Text and icon size",
             Self::Language => "Language",
         })
     }
@@ -399,7 +409,7 @@ impl Selector {
     pub const fn category(self) -> Category {
         match self {
             Self::Language => Category::General,
-            Self::Theme | Self::Icon => Category::Appearance,
+            Self::Theme | Self::Icon | Self::ListScale => Category::Appearance,
         }
     }
 
@@ -409,6 +419,7 @@ impl Selector {
             Self::Theme => 200,
             Self::Icon => 201,
             Self::Language => 202,
+            Self::ListScale => 203,
         }
     }
 
@@ -417,6 +428,7 @@ impl Selector {
         match self {
             Self::Theme => THEME_CHOICES.names().collect(),
             Self::Icon => ICON_CHOICES.names().collect(),
+            Self::ListScale => LIST_SCALE_CHOICES.names().collect(),
             Self::Language => LANGUAGE_CHOICES.names().collect(),
         }
     }
@@ -427,6 +439,7 @@ impl Selector {
         match self {
             Self::Theme => THEME_CHOICES.index_of(settings.appearance.theme),
             Self::Icon => ICON_CHOICES.index_of(settings.appearance.icon),
+            Self::ListScale => LIST_SCALE_CHOICES.index_of(settings.appearance.list_scale),
             Self::Language => LANGUAGE_CHOICES.index_of(settings.general.language),
         }
     }

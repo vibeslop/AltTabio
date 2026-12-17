@@ -1,7 +1,7 @@
 //! Which row of the overlay's task list, or which close button, a point lands on.
 
 use crate::filter_feedback::list_height;
-use crate::overlay_layout::{LogicalRect, for_compact_list, layout_scale};
+use crate::overlay_layout::{ListStyle, LogicalRect, OverlayLayout};
 use crate::switcher::{Switcher, WheelBehavior};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,10 +29,10 @@ pub fn pointer_in_list_pixels(
     client_pixels: (i32, i32),
     point_pixels: (i32, i32),
     window_dpi: u32,
-    compact_list: bool,
+    style: ListStyle,
 ) -> bool {
-    let scale = layout_scale(window_dpi);
-    let layout = for_compact_list(compact_list);
+    let layout = style.resolve(window_dpi, client_pixels);
+    let scale = layout.scale();
     LogicalRect {
         left: 0.0,
         top: 0.0,
@@ -49,9 +49,9 @@ pub fn wheel_behavior_at_pixels(
     client_pixels: (i32, i32),
     point_pixels: (i32, i32),
     window_dpi: u32,
-    compact_list: bool,
+    style: ListStyle,
 ) -> WheelBehavior {
-    if pointer_in_list_pixels(client_pixels, point_pixels, window_dpi, compact_list) {
+    if pointer_in_list_pixels(client_pixels, point_pixels, window_dpi, style) {
         WheelBehavior::ScrollList
     } else {
         WheelBehavior::SelectWindow
@@ -68,9 +68,10 @@ pub fn hit_test_pixels(
     client_pixels: (i32, i32),
     point_pixels: (i32, i32),
     window_dpi: u32,
-    compact_list: bool,
+    style: ListStyle,
 ) -> Option<TaskListHit> {
-    let scale = layout_scale(window_dpi);
+    let layout = style.resolve(window_dpi, client_pixels);
+    let scale = layout.scale();
     let logical_scale = 1.0 / scale;
     hit_test_at_scale(
         switcher,
@@ -78,8 +79,7 @@ pub fn hit_test_pixels(
         client_pixels.1 as f32 * logical_scale,
         point_pixels.0 as f32 * logical_scale,
         point_pixels.1 as f32 * logical_scale,
-        compact_list,
-        scale,
+        layout,
     )
 }
 
@@ -89,10 +89,9 @@ fn hit_test_at_scale(
     client_height: f32,
     x: f32,
     y: f32,
-    compact_list: bool,
-    scale: f32,
+    layout: OverlayLayout,
 ) -> Option<TaskListHit> {
-    let layout = for_compact_list(compact_list);
+    let scale = layout.scale();
     let client_height = list_height(client_height, layout, !switcher.filter().is_empty());
     let list_width = layout.list_width(client_width, scale);
     if x < layout.outer_padding || x >= list_width || y < layout.list_top() {
@@ -123,10 +122,16 @@ fn hit_test_at_scale(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::overlay_layout::{close_glyph_geometry, layout_dpi};
+    use crate::overlay_layout::{close_glyph_geometry, for_compact_list, layout_dpi, layout_scale};
     use crate::settings::Settings;
     use crate::switcher::SwitchTask;
     use TaskListHit::{CloseButton, Task};
+    fn style(compact: bool) -> ListStyle {
+        ListStyle {
+            compact,
+            scale: crate::settings::ListScale::Normal,
+        }
+    }
 
     #[test]
     #[allow(
@@ -144,26 +149,26 @@ mod tests {
                     .ceil() as i32;
                 let gap_y = ((layout.list_top() + layout.row_height + 0.5) * scale) as i32;
                 for point in [(0, 0), (20, gap_y), (divider - 1, 899), (20, 899)] {
-                    assert!(pointer_in_list_pixels(client, point, dpi, compact));
+                    assert!(pointer_in_list_pixels(client, point, dpi, style(compact)));
                     assert_eq!(
-                        wheel_behavior_at_pixels(client, point, dpi, compact),
+                        wheel_behavior_at_pixels(client, point, dpi, style(compact)),
                         WheelBehavior::ScrollList
                     );
                 }
                 for point in [(divider, 20), (1_199, 899)] {
                     assert_eq!(
-                        wheel_behavior_at_pixels(client, point, dpi, compact),
+                        wheel_behavior_at_pixels(client, point, dpi, style(compact)),
                         WheelBehavior::SelectWindow
                     );
                 }
                 for point in [(-1, 20), (20, -1), (1_200, 20), (20, 900)] {
                     assert_eq!(
-                        wheel_behavior_at_pixels(client, point, dpi, compact),
+                        wheel_behavior_at_pixels(client, point, dpi, style(compact)),
                         WheelBehavior::SelectWindow
                     );
                 }
                 for point in [(-1, 20), (20, -1), (divider, 20), (1_200, 20), (20, 900)] {
-                    assert!(!pointer_in_list_pixels(client, point, dpi, compact));
+                    assert!(!pointer_in_list_pixels(client, point, dpi, style(compact)));
                 }
             }
         }
@@ -183,9 +188,39 @@ mod tests {
             client_height,
             x,
             y,
-            compact_list,
-            1.0,
+            for_compact_list(compact_list),
         )
+    }
+
+    #[test]
+    fn double_size_moves_the_wheel_boundary_and_hits_the_drawn_row_and_close_button() {
+        let style = ListStyle {
+            compact: true,
+            scale: crate::settings::ListScale::Double,
+        };
+        let mut switcher = switcher_with_tasks(12);
+        let client = (1200, 645);
+        assert_eq!(
+            wheel_behavior_at_pixels(client, (650, 200), 96, style),
+            WheelBehavior::ScrollList
+        );
+        assert_eq!(
+            wheel_behavior_at_pixels(client, (670, 200), 96, style),
+            WheelBehavior::SelectWindow
+        );
+        for (point, expected) in [
+            ((600, 62), Some(CloseButton(1))),
+            ((300, 62), Some(Task(1))),
+            ((300, 108), None),
+            ((300, 154), Some(Task(2))),
+            ((300, 600), None),
+        ] {
+            assert_eq!(
+                hit_test_pixels(&mut switcher, client, point, 96, style),
+                expected,
+                "{point:?}"
+            );
+        }
     }
 
     #[test]
@@ -405,18 +440,24 @@ mod tests {
                 };
                 let mut switcher = switcher_with_tasks(30);
                 assert_eq!(
-                    hit_test_pixels(&mut switcher, client, point(0), dpi, compact),
+                    hit_test_pixels(&mut switcher, client, point(0), dpi, style(compact)),
                     Some(Task(1))
                 );
                 switcher.append_filter_character('a'); // Every fixture task matches.
                 for row in 0..active_rows {
                     assert_eq!(
-                        hit_test_pixels(&mut switcher, client, point(row), dpi, compact),
+                        hit_test_pixels(&mut switcher, client, point(row), dpi, style(compact)),
                         Some(Task(row + 1))
                     );
                 }
                 assert_eq!(
-                    hit_test_pixels(&mut switcher, client, point(active_rows), dpi, compact),
+                    hit_test_pixels(
+                        &mut switcher,
+                        client,
+                        point(active_rows),
+                        dpi,
+                        style(compact)
+                    ),
                     None,
                     "a row displaced by the footer must not retain a hit target"
                 );
@@ -429,14 +470,20 @@ mod tests {
                             client.1 - (layout.outer_padding * scale) as i32 - 16
                         ),
                         dpi,
-                        compact,
+                        style(compact),
                     ),
                     None,
                     "the footer must never activate a window behind it"
                 );
                 switcher.backspace_filter();
                 assert_eq!(
-                    hit_test_pixels(&mut switcher, client, point(idle_rows - 1), dpi, compact),
+                    hit_test_pixels(
+                        &mut switcher,
+                        client,
+                        point(idle_rows - 1),
+                        dpi,
+                        style(compact)
+                    ),
                     Some(Task(idle_rows))
                 );
             }
@@ -503,7 +550,7 @@ mod tests {
                     (center_y * scale).round() as i32,
                 ),
                 WINDOW_DPI,
-                false,
+                style(false),
             ),
             Some(TaskListHit::CloseButton(1))
         );
@@ -565,7 +612,7 @@ mod tests {
         compact_list: bool,
         pixel: (i32, i32),
     ) -> Option<TaskListHit> {
-        hit_test_pixels(switcher, (1_125, 210), pixel, 120, compact_list)
+        hit_test_pixels(switcher, (1_125, 210), pixel, 120, style(compact_list))
     }
 
     fn assert_hits_at_fractional_dpi(

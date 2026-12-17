@@ -109,6 +109,28 @@ fn every_checkbox_reads_only_its_bound_setting() {
 }
 
 #[test]
+fn text_and_icon_size_round_trips_independently_of_density_and_icon_choice() {
+    use crate::settings::SettingsDocument;
+    assert_eq!(
+        Selector::ListScale.entries(),
+        ["100%", "125%", "150%", "200%"]
+    );
+    for (index, scale) in ListScale::ALL.into_iter().enumerate() {
+        let document = SettingsDocument::parse(
+            "[Appearance]\nListScale=invalid\nCompactList=false\nLargeIcons=false\n",
+        );
+        let mut settings = document.settings();
+        assert_eq!(settings.appearance.list_scale, ListScale::Normal);
+        settings.appearance.list_scale = LIST_SCALE_CHOICES.value_at(index);
+        assert_eq!(settings.appearance.list_scale, scale);
+        assert_eq!(Selector::ListScale.index(&settings), index);
+        let saved = document.render(&settings);
+        assert_eq!(saved.matches("ListScale=").count(), 1);
+        assert_eq!(SettingsDocument::parse(&saved).settings(), settings);
+    }
+}
+
+#[test]
 fn theme_entries_name_their_values_and_fall_back_to_auto() {
     let names = THEME_CHOICES.names().collect::<Vec<_>>();
 
@@ -316,7 +338,8 @@ fn high_resolution_wheel_and_dpi_changes_preserve_position() {
 fn default_window_exposes_every_setting_without_scrolling_at_each_dpi() {
     for dpi in [96, 120, 144, 168, 192] {
         for category in Category::ALL {
-            let layout = SettingsLayout::for_client(Size::new(728, 600).scaled(dpi), dpi, category);
+            let layout =
+                SettingsLayout::for_client(SettingsLayout::for_dpi(dpi).client, dpi, category);
             assert_eq!(layout.max_scroll(category), 0, "{category:?} at {dpi} DPI");
         }
     }
