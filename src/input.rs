@@ -206,6 +206,7 @@ pub struct HookState {
 #[derive(Debug, Default)]
 struct InterceptionState {
     suspended: bool,
+    pause_tab_repeat: bool,
     passthrough_keys: KeySet,
 }
 
@@ -274,15 +275,21 @@ impl HookState {
 
     #[must_use]
     pub fn process_mouse(&mut self, event: MouseEvent, settings: HookSettings) -> HookOutcome {
-        let outcome = self.mouse.process(
+        let mut outcome = self.mouse.process(
             event,
             settings.right_button_wheel_switching && !self.interception.suspended,
         );
-        if !outcome.suppress
-            && outcome.actions().next().is_none()
-            && let MouseEvent::Wheel(delta, position) = event
-        {
-            return self.process_overlay_wheel(delta, position);
+        if let MouseEvent::Wheel(delta, position) = event {
+            if !outcome.suppress
+                && delta != 0
+                && self.overlay_active
+                && !self.interception.suspended
+            {
+                outcome = HookOutcome::one(true, InputAction::OverlayWheel(delta, position));
+            }
+            if outcome.suppress {
+                self.interception.pause_tab_repeat = self.owned_key_is_down(Key::Tab);
+            }
         }
         if outcome
             .actions()
@@ -307,15 +314,6 @@ impl HookState {
     }
 
     #[must_use]
-    pub fn process_overlay_wheel(&self, delta: i16, position: (i32, i32)) -> HookOutcome {
-        if delta != 0 && self.overlay_active && !self.interception.suspended {
-            HookOutcome::one(true, InputAction::OverlayWheel(delta, position))
-        } else {
-            HookOutcome::default()
-        }
-    }
-
-    #[must_use]
     pub fn owns_right_button(&self) -> bool {
         self.mouse.owns_button()
     }
@@ -329,6 +327,12 @@ impl HookState {
         let pressed = event.transition == KeyTransition::Pressed;
         let released = event.transition == KeyTransition::Released;
         let key_was_down = self.observe_key_transition(event);
+        if event.key == Key::Tab && self.interception.pause_tab_repeat {
+            if pressed && key_was_down {
+                return HookOutcome::suppressed();
+            }
+            self.interception.pause_tab_repeat = false;
+        }
         if let Some(outcome) = self.process_retained_key(event, settings) {
             return outcome;
         }
@@ -3408,15 +3412,15 @@ mod overlay_wheel_tests {
     fn ordinary_wheel_is_captured_only_while_the_overlay_is_open() {
         let mut state = HookState::default();
         assert_eq!(
-            state.process_overlay_wheel(-30, (0, 0)),
+            state.process_mouse(MouseEvent::Wheel(-30, (0, 0)), HookSettings::default()),
             HookOutcome::default()
         );
         state.set_overlay_active(true);
         assert_eq!(
-            state.process_overlay_wheel(0, (0, 0)),
+            state.process_mouse(MouseEvent::Wheel(0, (0, 0)), HookSettings::default()),
             HookOutcome::default()
         );
-        let wheel = state.process_overlay_wheel(-30, (0, 0));
+        let wheel = state.process_mouse(MouseEvent::Wheel(-30, (0, 0)), HookSettings::default());
         assert!(
             wheel.suppress,
             "wheel input leaked to the background application"
@@ -3428,9 +3432,50 @@ mod overlay_wheel_tests {
         state.set_interception_suspended(true);
         state.set_overlay_active(true);
         assert_eq!(
-            state.process_overlay_wheel(-30, (0, 0)),
+            state.process_mouse(MouseEvent::Wheel(-30, (0, 0)), HookSettings::default()),
             HookOutcome::default()
         );
+    }
+
+    #[test]
+    fn captured_wheel_pauses_only_the_current_tab_press() {
+        for modifier in [Key::LeftAlt, Key::LeftWindows] {
+            for delta in [30, -120] {
+                let mut state = HookState::default();
+                let settings = HookSettings::default();
+                let modifiers = Modifiers {
+                    alt: modifier == Key::LeftAlt,
+                    left_windows: modifier == Key::LeftWindows,
+                    ..Modifiers::default()
+                };
+                let tab = KeyEvent::pressed(Key::Tab, modifiers);
+                let _modifier = state.process_key(KeyEvent::pressed(modifier, modifiers), settings);
+                let forward = HookOutcome::one(true, InputAction::Switch(1));
+                assert_eq!(state.process_key(tab, settings), forward);
+                state.set_overlay_active(true);
+                let _zero = state.process_mouse(MouseEvent::Wheel(0, (0, 0)), settings);
+                assert_eq!(state.process_key(tab, settings), forward);
+                assert_eq!(
+                    state.process_mouse(MouseEvent::Wheel(delta, (5, 6)), settings),
+                    HookOutcome::one(true, InputAction::OverlayWheel(delta, (5, 6)))
+                );
+                for _ in 0..40 {
+                    assert_eq!(state.process_key(tab, settings), HookOutcome::suppressed());
+                }
+                assert_eq!(
+                    state.process_key(KeyEvent::released(Key::Tab, modifiers), settings),
+                    HookOutcome::suppressed()
+                );
+                let _shift =
+                    state.process_key(KeyEvent::pressed(Key::LeftShift, modifiers), settings);
+                for _ in 0..2 {
+                    assert_eq!(
+                        state.process_key(tab, settings),
+                        HookOutcome::one(true, InputAction::Switch(-1))
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -3449,7 +3494,10 @@ mod overlay_wheel_tests {
         );
         state.set_overlay_active(true);
         assert_eq!(
-            state.process_overlay_wheel(-120, (0, 0)).actions().next(),
+            state
+                .process_mouse(MouseEvent::Wheel(-120, (0, 0)), HookSettings::default())
+                .actions()
+                .next(),
             Some(InputAction::OverlayWheel(-120, (0, 0)))
         );
         let release =
