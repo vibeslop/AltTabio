@@ -32,8 +32,9 @@ use alttabio::failure_run::SharedFailureRun;
 use alttabio::localization::{Language, PreviewLanguage};
 use alttabio::settings::{IconColor, Settings, Theme};
 use alttabio::settings_form::{
-    Category, Choices, Control, DialogButton, ICON_CHOICES, LANGUAGE_CHOICES, MIN_CLIENT_HEIGHT,
-    MIN_CLIENT_WIDTH, Selector, SettingOption, SettingsLayout, SettingsPages, THEME_CHOICES,
+    Category, Choices, Control, DialogButton, ICON_CHOICES, LANGUAGE_CHOICES, LIST_SCALE_CHOICES,
+    MIN_CLIENT_HEIGHT, MIN_CLIENT_WIDTH, Selector, SettingOption, SettingsLayout, SettingsPages,
+    THEME_CHOICES,
 };
 use alttabio::theme::ResolvedTheme;
 use controls::{DialogControls, is_checked, selected_index};
@@ -186,7 +187,7 @@ struct DialogState {
     hovered: Rc<Cell<HWND>>,
     accepted: bool,
     pending_previews: u8,
-    dropdown_selection: [Option<usize>; 3],
+    dropdown_selection: [Option<usize>; Selector::ALL.len()],
     /// Shared across snapshots so repeated paint failures are logged only once.
     begin_paint_failures: Rc<SharedFailureRun>,
 }
@@ -235,7 +236,7 @@ impl DialogState {
             hovered: Rc::new(Cell::new(HWND::default())),
             accepted: false,
             pending_previews: 0,
-            dropdown_selection: [None; 3],
+            dropdown_selection: [None; Selector::ALL.len()],
             begin_paint_failures: Rc::new(SharedFailureRun::default()),
         }
     }
@@ -366,6 +367,11 @@ impl DialogState {
         }
         settings.appearance.icon = self.selected_icon();
         settings.appearance.theme = self.selected_theme();
+        settings.appearance.list_scale = self.selected(
+            Selector::ListScale,
+            &LIST_SCALE_CHOICES,
+            self.settings.appearance.list_scale,
+        );
         settings.general.language = self.selected_language();
         settings
     }
@@ -414,6 +420,7 @@ impl DialogState {
         match selector {
             Selector::Theme => self.apply_selected_theme(),
             Selector::Icon => self.apply_selected_icon(),
+            Selector::ListScale => {}
             Selector::Language => {
                 if let Err(error) = self.apply_selected_language() {
                     eprintln!("Could not preview the settings language: {error}");
@@ -427,11 +434,7 @@ impl DialogState {
 }
 
 const fn selector_preview_bit(selector: Selector) -> u8 {
-    match selector {
-        Selector::Theme => 0b01,
-        Selector::Icon => 0b10,
-        Selector::Language => 0b100,
-    }
+    1 << (selector as u8)
 }
 
 struct DialogFonts {

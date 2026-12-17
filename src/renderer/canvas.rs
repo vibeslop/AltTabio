@@ -86,7 +86,7 @@ impl Canvas<'_> {
             visible_range,
             switcher.visible_task_count(),
         ));
-        let icon_failure = icons.draw(target, switcher, self.options, list_height);
+        let icon_failure = icons.draw(target, switcher, self.options, layout, list_height);
         let presented = unsafe {
             // SAFETY: the target is valid on this UI thread, and this ends the BeginDraw above on
             // it; nothing between them returns early, so every BeginDraw gets its EndDraw.
@@ -236,7 +236,7 @@ impl Canvas<'_> {
             bounds.top,
             bounds.bottom,
             options.show_app_names,
-            options.compact_list,
+            options.style.compact,
         );
         self.draw_text(
             encode(utf16, &task.title),
@@ -298,7 +298,7 @@ impl Canvas<'_> {
             CloseButtonVisualState::Hovered => Some(&resources.close_hover_brush),
             CloseButtonVisualState::Pressed => Some(&resources.close_pressed_brush),
         };
-        let glyph = close_glyph_geometry(bounds, self.options.compact_list, self.scale);
+        let glyph = close_glyph_geometry(bounds, self.options.style.compact, self.scale);
         unsafe {
             // SAFETY: the target and brushes are valid on this UI thread and the rectangle
             // outlives the call.

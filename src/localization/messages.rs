@@ -80,6 +80,7 @@ messages! {
     ("Switch when Alt is released", "Переключать при отпускании Alt", "松开 Alt 时切换"),
     ("Select on hover", "Выбирать при наведении", "悬停时选中"),
     ("Automatic updates", "Автообновление", "自动更新"),
+    ("Text and icon size", "Размер текста и значков", "文字和图标大小"),
     ("Compact list", "Компактный список", "紧凑列表"),
     ("Large icons", "Крупные значки", "大图标"),
     ("Number shortcuts", "Выбор цифрами", "数字快捷键"),

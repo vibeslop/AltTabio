@@ -39,6 +39,7 @@ pub struct GeneralSettings {
 pub struct AppearanceSettings {
     pub icon: IconColor,
     pub theme: Theme,
+    pub list_scale: ListScale,
     pub compact_list: bool,
     pub large_icons: bool,
     pub show_numbers: bool,
@@ -46,6 +47,38 @@ pub struct AppearanceSettings {
     pub visible_borders: bool,
     pub preview: bool,
     pub full_desktop_preview: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u16)]
+pub enum ListScale {
+    #[default]
+    Normal = 100,
+    Large = 125,
+    ExtraLarge = 150,
+    Double = 200,
+}
+
+impl ListScale {
+    pub const ALL: [Self; 4] = [Self::Normal, Self::Large, Self::ExtraLarge, Self::Double];
+
+    #[must_use]
+    pub fn parse(value: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|scale| scale.as_ini_value() == value)
+            .unwrap_or_default()
+    }
+
+    #[must_use]
+    pub const fn as_ini_value(self) -> &'static str {
+        match self {
+            Self::Normal => "100%",
+            Self::Large => "125%",
+            Self::ExtraLarge => "150%",
+            Self::Double => "200%",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -148,6 +181,7 @@ impl Default for Settings {
             appearance: AppearanceSettings {
                 icon: IconColor::Azure,
                 theme: Theme::Auto,
+                list_scale: ListScale::default(),
                 compact_list: true,
                 large_icons: true,
                 show_numbers: false,
@@ -279,6 +313,9 @@ impl SettingsDocument {
                 theme: self
                     .find("Appearance", "Theme")
                     .map_or(defaults.appearance.theme, Theme::parse),
+                list_scale: self
+                    .find("Appearance", "ListScale")
+                    .map_or(defaults.appearance.list_scale, ListScale::parse),
                 compact_list: self.read_bool(
                     "Appearance",
                     "CompactList",
@@ -351,6 +388,10 @@ impl SettingsDocument {
             "[Appearance]".to_owned(),
             format!("Icon={}", settings.appearance.icon.as_ini_value()),
             format!("Theme={}", settings.appearance.theme.as_ini_value()),
+            format!(
+                "ListScale={}",
+                settings.appearance.list_scale.as_ini_value()
+            ),
             format!("CompactList={}", settings.appearance.compact_list),
             format!("LargeIcons={}", settings.appearance.large_icons),
             format!("ShowNumbers={}", settings.appearance.show_numbers),
@@ -427,7 +468,7 @@ fn same_key(left: &str, right: &str) -> bool {
 }
 
 fn is_known(entry: &Entry) -> bool {
-    const KNOWN: [(&str, &str); 24] = [
+    const KNOWN: [(&str, &str); 25] = [
         ("General", "Language"),
         ("Experimental", "RmbWheelSwitching"),
         ("General", "Autostart"),
@@ -441,6 +482,7 @@ fn is_known(entry: &Entry) -> bool {
         ("General", "AutoUpdate"),
         ("Appearance", "Icon"),
         ("Appearance", "Theme"),
+        ("Appearance", "ListScale"),
         ("Appearance", "CompactList"),
         ("Appearance", "LargeIcons"),
         ("Appearance", "ShowNumbers"),
@@ -591,7 +633,7 @@ mod tests {
     }
 
     #[test]
-    fn established_user_settings_keep_values_when_language_is_added() {
+    fn established_user_settings_keep_values_when_language_and_list_scale_are_added() {
         let contents = "[General]\nAutostart=true\nReplaceAltTab=true\nReplaceWinTab=true\n\
                         TypedSearch=true\nReleaseAltSwitches=true\n\
                         MouseOverSelection=true\nAutoUpdate=false\n\n\
@@ -605,7 +647,9 @@ mod tests {
 
         assert_eq!(
             document.render(&document.settings()),
-            contents.replacen("[General]\n", "[General]\nLanguage=System\n", 1)
+            contents
+                .replacen("[General]\n", "[General]\nLanguage=System\n", 1)
+                .replace("Theme=Auto\n", "Theme=Auto\nListScale=100%\n")
         );
     }
 

@@ -7,8 +7,7 @@ mod first_frame_tests;
 use crate::task_icon::TaskIcons;
 use alttabio::close_button::CloseButtonVisualState;
 use alttabio::failure_run::FailureRun;
-use alttabio::filter_feedback::list_height;
-use alttabio::overlay_layout::{for_compact_list, layout_dpi, layout_scale};
+use alttabio::overlay_layout::{ListStyle, layout_dpi};
 use alttabio::settings::AppearanceSettings;
 use alttabio::switcher::Switcher;
 use alttabio::theme::{ResolvedTheme, Rgb8};
@@ -122,7 +121,7 @@ pub struct RenderOptions {
     visible_borders: bool,
     show_numbers: bool,
     show_app_names: bool,
-    compact_list: bool,
+    style: ListStyle,
     large_icons: bool,
 }
 
@@ -132,7 +131,7 @@ impl From<&AppearanceSettings> for RenderOptions {
             visible_borders: settings.visible_borders,
             show_numbers: settings.show_numbers,
             show_app_names: settings.show_app_names,
-            compact_list: settings.compact_list,
+            style: settings.list_style(),
             large_icons: settings.large_icons,
         }
     }
@@ -170,17 +169,6 @@ impl Renderer {
             self.theme = theme;
             self.resources = None;
         }
-    }
-
-    pub fn visible_row_count(&self, compact_list: bool, filter_visible: bool) -> usize {
-        self.resources.as_ref().map_or(0, |resources| {
-            let size = unsafe {
-                // SAFETY: the render target is live and used only on its owning UI thread.
-                resources.target.GetSize()
-            };
-            let layout = for_compact_list(compact_list);
-            layout.visible_row_count(list_height(size.height, layout, filter_visible))
-        })
     }
 
     pub fn resize(&mut self, hwnd: HWND, width: u32, height: u32) -> Result<()> {
@@ -230,20 +218,25 @@ impl Renderer {
             return Ok(());
         };
 
-        let text = if options.compact_list {
+        let text = if options.style.compact {
             &self.compact_text
         } else {
             &self.roomy_text
         };
-        let window_dpi = unsafe {
-            // SAFETY: `hwnd` is the live overlay window and the call returns a scalar DPI value.
-            GetDpiForWindow(hwnd)
-        };
-        let scale = layout_scale(window_dpi);
+        let metrics = resources.metrics;
+        let client = (
+            i32::try_from(metrics.pixel_width).unwrap_or(i32::MAX),
+            i32::try_from(metrics.pixel_height).unwrap_or(i32::MAX),
+        );
+        let layout = options.style.resolve(u32::from(metrics.dpi), client);
+        let dpi = f32::from(layout.dpi);
+        // SAFETY: the live target belongs to this UI thread and drawing has not begun.
+        unsafe { resources.target.SetDpi(dpi, dpi) };
+        let scale = layout.scale();
         let canvas = Canvas {
             resources,
             text,
-            layout: for_compact_list(options.compact_list),
+            layout,
             options,
             scale,
             close_button_state,

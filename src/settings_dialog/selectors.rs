@@ -185,13 +185,13 @@ pub(super) fn paint_entry(
         Selector::Theme => {
             paint_theme_preview(dc, preview, THEME_CHOICES.value_at(index), state.dpi)?;
         }
-        Selector::Language => {}
+        Selector::Language | Selector::ListScale => {}
     }
     draw_text_with_font(
         dc,
         label,
         RECT {
-            left: if selector == Selector::Language {
+            left: if matches!(selector, Selector::Language | Selector::ListScale) {
                 rect.left + padding
             } else {
                 preview.right + padding

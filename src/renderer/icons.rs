@@ -1,6 +1,6 @@
 use super::RenderOptions;
 use crate::task_icon::TaskIcons;
-use alttabio::overlay_layout::for_compact_list;
+use alttabio::overlay_layout::OverlayLayout;
 use alttabio::switcher::Switcher;
 use std::collections::HashMap;
 use std::fmt;
@@ -68,9 +68,9 @@ impl IconBitmaps {
         target: &ID2D1HwndRenderTarget,
         switcher: &Switcher,
         options: RenderOptions,
+        layout: OverlayLayout,
         height: f32,
     ) -> Option<IconPassFailure> {
-        let layout = for_compact_list(options.compact_list);
         let rows = layout.visible_row_count(height);
         let start = switcher.visible_range(rows).start;
         let mut failure: Option<IconPassFailure> = None;

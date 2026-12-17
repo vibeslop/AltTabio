@@ -34,7 +34,7 @@ pub(super) struct PaintState {
     pub(super) begin_paint_failures: Rc<SharedFailureRun>,
     layout: SettingsLayout,
     icon: IconColor,
-    checked_selection: [Option<usize>; 3],
+    checked_selection: [Option<usize>; Selector::ALL.len()],
 }
 
 impl PaintState {
@@ -65,12 +65,10 @@ impl DialogState {
             begin_paint_failures: Rc::clone(&self.begin_paint_failures),
             layout: self.layout(),
             icon: self.selected_icon(),
-            checked_selection: [Selector::Theme, Selector::Icon, Selector::Language].map(
-                |selector| {
-                    self.dropdown_selection[selector as usize]
-                        .or_else(|| selected_index(self.controls.get(Control::Selector(selector))))
-                },
-            ),
+            checked_selection: Selector::ALL.map(|selector| {
+                self.dropdown_selection[selector as usize]
+                    .or_else(|| selected_index(self.controls.get(Control::Selector(selector))))
+            }),
         }
     }
 

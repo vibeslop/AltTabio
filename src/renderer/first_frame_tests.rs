@@ -81,12 +81,18 @@ fn presented_frame_already_contains_task_icons() -> Result<()> {
     for theme in [ResolvedTheme::Light, ResolvedTheme::Dark] {
         for compact_list in [false, true] {
             for large_icons in [false, true] {
-                let appearance = alttabio::settings::AppearanceSettings {
-                    compact_list,
-                    large_icons,
-                    ..alttabio::settings::Settings::default().appearance
-                };
-                assert_complete_frame(&fixture, &appearance, theme)?;
+                for list_scale in [
+                    alttabio::settings::ListScale::Normal,
+                    alttabio::settings::ListScale::Double,
+                ] {
+                    let appearance = alttabio::settings::AppearanceSettings {
+                        list_scale,
+                        compact_list,
+                        large_icons,
+                        ..alttabio::settings::Settings::default().appearance
+                    };
+                    assert_complete_frame(&fixture, &appearance, theme)?;
+                }
             }
         }
     }
@@ -121,10 +127,13 @@ fn assert_complete_frame(
     // SAFETY: drawing committed this test window's first frame. DwmFlush waits for this
     // process's queued presentation before the screen-backed client DC is sampled below.
     unsafe { DwmFlush() }?;
-    let layout = for_compact_list(appearance.compact_list);
+    // SAFETY: the fixture owns the live test window.
+    let dpi = unsafe { GetDpiForWindow(window) };
+    let layout = appearance.list_style().resolve(dpi, (640, 240));
     let bounds = layout.icon_bounds(0, appearance.show_numbers, appearance.large_icons);
     // SAFETY: the window is live; DPI is a scalar and the borrowed client DC is released below.
-    let (scale, dc) = unsafe { (layout_scale(GetDpiForWindow(window)), GetDC(Some(window))) };
+    let dc = unsafe { GetDC(Some(window)) };
+    let scale = layout.scale();
     assert!(!dc.is_invalid());
     // SAFETY: the sample is at the center of the opaque fixture icon in this live client DC.
     let color = unsafe {

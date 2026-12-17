@@ -17,7 +17,7 @@ impl SettingsLayout {
     #[must_use]
     pub fn for_dpi(dpi: u32) -> Self {
         Self::for_client(
-            Size::new(scale(728, dpi), scale(600, dpi)),
+            Size::new(scale(728, dpi), scale(644, dpi)),
             dpi,
             Category::General,
         )

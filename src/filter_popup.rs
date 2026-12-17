@@ -8,7 +8,7 @@ use crate::app_messages::{FilterPointerAction, WM_CLEAR_FILTER, WM_FILTER_POINTE
 use crate::win32::{module_instance, point_from_lparam, rect_from_native, set_window_user_data};
 use alttabio::dialog_layout::Rect;
 use alttabio::filter_feedback::popup_bounds;
-use alttabio::overlay_layout::layout_dpi;
+use alttabio::overlay_layout::ListStyle;
 use alttabio::text_edit::QueryText;
 use alttabio::theme::ResolvedTheme;
 use paint::Painter;
@@ -40,16 +40,16 @@ struct Frame {
     bounds: Rect,
     dpi: u16,
     theme: ResolvedTheme,
-    compact: bool,
+    style: ListStyle,
 }
 
 impl Frame {
-    fn matches_editor(&self, editor: &QueryText, theme: ResolvedTheme, compact: bool) -> bool {
+    fn matches_editor(&self, editor: &QueryText, theme: ResolvedTheme, style: ListStyle) -> bool {
         self.query == editor.text()
             && self.caret == editor.caret()
             && self.selection == editor.selection()
             && self.theme == theme
-            && self.compact == compact
+            && self.style == style
     }
 }
 
@@ -137,7 +137,7 @@ impl FilterPopup {
         owner: HWND,
         editor: &QueryText,
         theme: ResolvedTheme,
-        compact: bool,
+        style: ListStyle,
     ) -> Result<()> {
         self.check_events()?;
         if self.shown.get()
@@ -148,7 +148,7 @@ impl FilterPopup {
             && self
                 .frame
                 .as_ref()
-                .is_some_and(|frame| frame.matches_editor(editor, theme, compact))
+                .is_some_and(|frame| frame.matches_editor(editor, theme, style))
         {
             return Ok(());
         }
@@ -158,7 +158,9 @@ impl FilterPopup {
             GetWindowRect(owner, &raw mut panel)?;
             GetDpiForWindow(owner)
         };
-        let Some(bounds) = popup_bounds(rect_from_native(panel), window_dpi, compact) else {
+        let panel = rect_from_native(panel);
+        let layout = style.resolve(window_dpi, (panel.width, panel.height));
+        let Some(bounds) = popup_bounds(panel, layout) else {
             self.hide();
             return Ok(());
         };
@@ -167,9 +169,9 @@ impl FilterPopup {
             caret: editor.caret(),
             selection: editor.selection(),
             bounds,
-            dpi: layout_dpi(window_dpi),
+            dpi: layout.dpi,
             theme,
-            compact,
+            style,
         };
         if self.frame.as_ref() != Some(&frame) {
             let surface =
@@ -431,6 +433,13 @@ mod tests {
         GetForegroundWindow, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, SendMessageW,
     };
 
+    fn style(compact: bool) -> ListStyle {
+        ListStyle {
+            compact,
+            scale: alttabio::settings::ListScale::Normal,
+        }
+    }
+
     struct Owner(HWND);
 
     impl Drop for Owner {
@@ -453,48 +462,48 @@ mod tests {
             bounds: Rect::new(0, 0, 200, 40),
             dpi: 96,
             theme: ResolvedTheme::Dark,
-            compact: true,
+            style: style(true),
         });
         popup.shown.set(true);
         for _ in 0..10 {
-            popup.update(HWND::default(), &editor, ResolvedTheme::Dark, true)?;
+            popup.update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))?;
         }
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Light, true)
+                .update(HWND::default(), &editor, ResolvedTheme::Light, style(true))
                 .is_err()
         );
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Dark, false)
+                .update(HWND::default(), &editor, ResolvedTheme::Dark, style(false))
                 .is_err()
         );
         let _changed = editor.command(alttabio::text_edit::TextCommand::SelectAll);
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Dark, true)
+                .update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))
                 .is_err()
         );
         let _changed = editor.command(alttabio::text_edit::TextCommand::End);
         let _changed = editor.command(alttabio::text_edit::TextCommand::Left);
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Dark, true)
+                .update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))
                 .is_err()
         );
         editor.insert("new");
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Dark, true)
+                .update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))
                 .is_err()
         );
         editor = QueryText::default();
         editor.insert("filter");
-        popup.update(HWND::default(), &editor, ResolvedTheme::Dark, true)?;
+        popup.update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))?;
         popup.invalidate_geometry();
         assert!(
             popup
-                .update(HWND::default(), &editor, ResolvedTheme::Dark, true)
+                .update(HWND::default(), &editor, ResolvedTheme::Dark, style(true))
                 .is_err()
         );
         // SAFETY: the test owns this window and never asked Windows to show it.
@@ -531,7 +540,7 @@ mod tests {
         let mut popup = FilterPopup::new(owner.0)?;
         let mut editor = alttabio::text_edit::QueryText::default();
         editor.insert("firefox");
-        popup.update(owner.0, &editor, ResolvedTheme::Dark, true)?;
+        popup.update(owner.0, &editor, ResolvedTheme::Dark, style(true))?;
         let mut current = RECT::default();
         let mut bounds = RECT::default();
         unsafe {
@@ -546,7 +555,10 @@ mod tests {
         assert!(bounds.top > original.top && bounds.bottom < original.bottom);
         // SAFETY: the owned fixture is still live and DPI is a scalar query.
         let dpi = unsafe { GetDpiForWindow(owner.0) };
-        let expected = popup_bounds(rect_from_native(original), dpi, true);
+        let expected = popup_bounds(
+            rect_from_native(original),
+            style(true).resolve(dpi, (900, 600)),
+        );
         assert_eq!(expected, Some(rect_from_native(bounds)));
         let mut message = MSG::default();
         let click = |x: i32| {

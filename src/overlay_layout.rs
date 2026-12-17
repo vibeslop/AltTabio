@@ -1,6 +1,7 @@
 //! Shared logical-pixel geometry for the task list and preview host.
 
 use crate::dialog_layout::BASE_DPI;
+use crate::settings::{AppearanceSettings, ListScale};
 
 const MAX_LAYOUT_DPI: u16 = 168;
 
@@ -38,8 +39,56 @@ impl LogicalRect {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ListStyle {
+    pub compact: bool,
+    pub scale: ListScale,
+}
+
+impl AppearanceSettings {
+    #[must_use]
+    pub const fn list_style(&self) -> ListStyle {
+        ListStyle {
+            compact: self.compact_list,
+            scale: self.list_scale,
+        }
+    }
+}
+
+impl ListStyle {
+    /// Apply the user's zoom after display scaling, keeping space for a row and the search footer.
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "monitor widths are represented exactly as f32"
+    )]
+    pub fn resolve(self, window_dpi: u32, client: (i32, i32)) -> OverlayLayout {
+        let mut layout = for_compact_list(self.compact);
+        let base = layout_dpi(window_dpi);
+        layout.dpi = base;
+        if self.scale != ListScale::Normal {
+            let requested = (base * self.scale as u16 + 50) / 100;
+            let fit = |pixels: i32, logical: i32| {
+                u16::try_from(pixels.max(0).saturating_mul(96) / logical).unwrap_or(u16::MAX)
+            };
+            layout.dpi = requested
+                .min(fit(client.0, 260))
+                .min(fit(client.1, 152))
+                .max(base);
+            let zoom = f32::from(layout.dpi) / f32::from(base);
+            layout.outer_padding /= zoom;
+            layout.list_width_fraction = (layout.list_width_fraction * zoom).min(0.62);
+            layout.minimum_list_pixel_width = (layout.minimum_list_pixel_width * zoom)
+                .max(200.0 * layout.scale())
+                .min(client.0 as f32 * 0.78);
+        }
+        layout
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlayLayout {
+    pub dpi: u16,
     pub outer_padding: f32,
     pub list_width_fraction: f32,
     pub minimum_list_pixel_width: f32,
@@ -57,6 +106,25 @@ pub struct OverlayLayout {
 }
 
 impl OverlayLayout {
+    #[must_use]
+    pub fn scale(self) -> f32 {
+        f32::from(self.dpi) / 96.0
+    }
+
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a display height is exact in f32"
+    )]
+    pub fn visible_rows(self, pixel_height: i32, filter_visible: bool) -> usize {
+        let height = pixel_height as f32 / self.scale();
+        self.visible_row_count(crate::filter_feedback::list_height(
+            height,
+            self,
+            filter_visible,
+        ))
+    }
+
     #[must_use]
     pub fn list_width(self, client_width: f32, scale: f32) -> f32 {
         let scale = scale.max(1.0);
@@ -198,6 +266,7 @@ impl OverlayLayout {
 pub const fn for_compact_list(compact: bool) -> OverlayLayout {
     if compact {
         OverlayLayout {
+            dpi: 96,
             outer_padding: 18.0,
             list_width_fraction: 0.27,
             minimum_list_pixel_width: 260.0,
@@ -215,6 +284,7 @@ pub const fn for_compact_list(compact: bool) -> OverlayLayout {
         }
     } else {
         OverlayLayout {
+            dpi: 96,
             outer_padding: 20.0,
             list_width_fraction: 0.46,
             minimum_list_pixel_width: 320.0,
@@ -354,6 +424,47 @@ mod tests {
                 (0.28..0.30).contains(&divider_right),
                 "divider stopped occupying a little less than one third at {window_dpi} DPI"
             );
+        }
+    }
+
+    #[test]
+    fn list_zoom_scales_both_icon_sizes_and_preserves_a_readable_title_and_preview() {
+        for compact in [true, false] {
+            for dpi in [96, 120, 144, 168, 192] {
+                for scale in ListScale::ALL {
+                    let layout = ListStyle { compact, scale }.resolve(dpi, (1_920, 1_080));
+                    let expected = layout_scale(dpi) * f32::from(scale as u16) / 100.0;
+                    assert_close(layout.scale(), expected);
+                    let width = layout.list_width(1920.0 / expected, expected);
+                    assert!(width * expected < 1300.0);
+                    let row = layout.row_bounds(0, width);
+                    let close = layout.close_button_bounds(row);
+                    assert!(layout.text_right(row, Some(close)) - layout.text_left(true) > 60.0);
+                    for large in [true, false] {
+                        let icon = layout.icon_bounds(0, true, large);
+                        assert_near(
+                            (icon.right - icon.left) * layout.scale(),
+                            expected * for_compact_list(compact).icon_size(large),
+                        );
+                        assert!(icon.right < layout.text_left(true));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn maximum_zoom_on_small_displays_keeps_a_filtered_row_visible() {
+        for compact in [true, false] {
+            let style = ListStyle {
+                compact,
+                scale: ListScale::Double,
+            };
+            for client in [(640, 345), (800, 420), (1200, 645)] {
+                let layout = style.resolve(192, client);
+                assert!(layout.visible_rows(client.1, true) >= 1);
+                assert!(layout.scale() >= layout_scale(192));
+            }
         }
     }
 

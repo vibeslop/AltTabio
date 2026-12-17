@@ -114,7 +114,7 @@ impl App {
                 self.hwnd,
                 self.session.switcher().filter_editor(),
                 self.resolved_theme,
-                self.settings.appearance.compact_list,
+                self.settings.appearance.list_style(),
             )?;
         }
         Ok(())
