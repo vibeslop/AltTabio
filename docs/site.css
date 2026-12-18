@@ -669,7 +669,7 @@ footer{ margin-top: var(--space); padding: 48px 0 max(48px, env(safe-area-inset-
   font-size: clamp(18px, 1.6vw, 22px); line-height: 1.42;
   text-wrap: balance; letter-spacing: -.01em;
 }
-.actions { display: flex; margin: 32px 0 18px; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; margin: 32px 0 18px; gap: 12px; }
 .actions a {
   display: inline-flex; justify-content: center; align-items: center; gap: 9px;
   background: var(--bg-2); padding: 0 24px; height: 52px;
@@ -681,8 +681,11 @@ footer{ margin-top: var(--space); padding: 48px 0 max(48px, env(safe-area-inset-
 @media (hover:hover){ .actions a:hover { opacity:.88; } }
 .actions .install-link { background: var(--text); color: var(--bg); }
 .actions svg { width: 21px; height: 21px; }
-.intro small { color: var(--text-3); font-size: 14px; }
-.intro small span { margin-inline: 4px; }
+.download-note { display: grid; color: var(--text-3); font-size: 14px; text-wrap: balance; }
+.download-note > span { grid-area: 1 / 1; }
+.download-note span span { margin-inline: 4px; }
+.download-note a { white-space: nowrap; }
+.download-note:not(.started) > :last-child, .download-note.started > :first-child { visibility: hidden; }
 .home h2:not(footer h2) { font-size: clamp(32px, 4vw, 52px); letter-spacing: -.028em; line-height: 1.1; font-weight: 600; }
 /* Leave room for the heading, controls and shortcut link when jumping to the demo. */
 .home main > .demo {
@@ -718,8 +721,9 @@ footer{ margin-top: var(--space); padding: 48px 0 max(48px, env(safe-area-inset-
   .demo .guide { align-self: start; }
 }
 #install { padding-bottom: var(--space); background: var(--surface); text-align: center; }
-.install-cmd { width: min(100%, 680px); margin: 28px auto 20px; }
-.instruction { color: var(--text-2); text-wrap: balance; }
+.instruction { max-width: 52ch; margin-inline: auto; color: var(--text-2); text-wrap: balance; }
+.instruction strong { font-weight: 550; }
+.instruction kbd { white-space: nowrap; }
 .guide { font-size: 15px; }
 p.guide { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px clamp(12px, 4vw, 24px); justify-content: center; }
 .home details { scroll-margin-top: 32px; }
@@ -739,10 +743,14 @@ p.guide { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px clamp(12px,
   .actions { gap: 8px; }
   .actions a { font-size: 15px; padding: 0 16px; height: 48px; gap: 6px; }
   .actions svg { width: 18px; }
-  .intro small { font-size: 13px; }
+  .download-note { font-size: 13px; }
+}
+@media (max-width: 460px) {
+  .download-note a { display: block; width: fit-content; margin-inline: auto; }
+  p.guide a:first-child { flex-basis: 100%; }
+  p.guide a { min-height: 30px; }
 }
 @media (max-width: 374px) {
-  p.guide { gap: 8px; font-size: 0.8125rem; }
   :is(.home, .manual) .navlinks svg, .actions svg { display: none; }
   .actions a { padding: 0 12px; font-size: 14px; }
   :is(.home, .manual) .navlinks a { padding: 0 4px; }

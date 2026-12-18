@@ -15,6 +15,12 @@ cargo build --release --quiet
 
 The release executable must be written to this checkout's `target\release\AltTabio.exe`; override `CARGO_TARGET_DIR` if it points elsewhere. `cargo run -- --preview` shows the overlay without installing global hooks.
 
+## Website download
+
+The [Website workflow](.github/workflows/pages.yml) builds `AltTabioSetup.exe` from the latest published Windows ZIP and its Minisign signature. It checks the embedded archive before deploying the site. The installer checks it again before extraction. The signature covers the ZIP. Windows can still show “Unknown publisher” for the installer.
+
+GitHub Pages deploys from `main` when site or installer files change and when a stable release is published. To rebuild the download, run Website on `main`. It uses the public key and never writes to releases. The direct link keeps PowerShell commands off visitors’ clipboards.
+
 ## Releasing
 
 Routine fixes and local builds do not need a version bump. When preparing a release, update the version in `Cargo.toml`, `app.rc`, `docs/index.html`, `docs/product.md` and `docs/llms-full.txt`. Run `cargo check --quiet` and `cargo check --quiet --manifest-path tools/windows-update-signing/Cargo.toml` to refresh both lockfiles.

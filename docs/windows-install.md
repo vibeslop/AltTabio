@@ -1,5 +1,7 @@
 # Verify the first Windows install
 
+The [Windows installer](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe) checks the bundled archive’s Minisign signature and release identity before extraction. The signature covers the ZIP. Windows can still show “Unknown publisher” for the installer. To verify the app independently before running any downloaded program, use the manual procedure below.
+
 Verify the Windows ZIP before extracting it or running `AltTabio.exe`. The release executable asks for administrator rights on its first launch. A successful download or an accepted UAC prompt does not authenticate it.
 
 The offline `verify-install` command checks the complete archive's Minisign signature and its signed application, version, Windows x64 platform and archive name. It uses the same embedded [public key](../scripts/windows/update-signing.pub) and verifier as the app's updater. Its key ID is `17A9D4515130A267`. It cannot accept a replacement key from an asset or a command-line option. It never extracts or executes the archive, installs the app, or needs administrator rights or signing secrets.
