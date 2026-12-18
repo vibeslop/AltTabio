@@ -37,6 +37,22 @@ pub fn overlay_bounds(work_area: Rect, dpi: u32, preview: bool) -> Rect {
     Rect::new(origin.x, origin.y, size.width, size.height)
 }
 
+/// Center on the display, shifting only enough to clear the taskbar or a docked toolbar.
+#[must_use]
+pub fn display_bounds(display: Rect, work: Rect, dpi: u32, preview: bool) -> Rect {
+    let mut bounds = overlay_bounds(work, dpi, preview);
+    let point = display.centered(Size::new(bounds.width, bounds.height));
+    bounds.x = point.x.clamp(
+        work.x,
+        work.right().saturating_sub(bounds.width).max(work.x),
+    );
+    bounds.y = point.y.clamp(
+        work.y,
+        work.bottom().saturating_sub(bounds.height).max(work.y),
+    );
+    bounds
+}
+
 /// DWM dark-mode attribute supported by the running Windows build.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DarkModeAttribute {
@@ -139,6 +155,25 @@ mod tests {
         assert!(focus.observe(false));
         focus.reset();
         assert!(!focus.observe(false));
+    }
+
+    #[test]
+    fn taskbar_does_not_shift_the_switcher_unless_it_would_cover_it() {
+        let screen = Rect::new(0, 0, 1920, 1080);
+        for work in [
+            Rect::new(0, 0, 1920, 1032),
+            Rect::new(60, 0, 1860, 1080),
+            Rect::new(0, 80, 1920, 1000),
+        ] {
+            assert_eq!(
+                display_bounds(screen, work, 96, true),
+                Rect::new(392, 306, 1136, 468)
+            );
+        }
+        let work = Rect::new(-1024, 120, 1024, 600);
+        let bounds = display_bounds(Rect::new(-1024, 0, 1024, 720), work, 144, true);
+        assert!(work.contains(bounds));
+        assert_eq!(bounds.y, work.y);
     }
 
     #[test]

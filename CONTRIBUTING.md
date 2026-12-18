@@ -17,6 +17,8 @@ The release executable must be written to this checkout's `target\release\AltTab
 
 Check the switcher over an open app in both themes. The panel is opaque so the desktop can’t change text contrast. Compare five windows with six, then filter the list. The preview should stay put, and typing should leave the remaining rows at the same height. Scroll past the first page and check that each number opens the window beside it.
 
+Compare the running switcher with Paper at 100% scale. At 1920 × 1080, the 1136 × 468 panel is centered on the display. The preview has 614 × 444 pixels inside its border. Keep the whole source window visible when its proportions differ. Check the Inter labels, centered digits, and shadow over both light and dark backgrounds.
+
 Check the panel and live preview corners over both bright and dark windows. The shadow should follow the panel’s curve. Hover over the search icon while typing and click it to clear the query.
 
 ## Website download

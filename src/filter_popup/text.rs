@@ -44,6 +44,7 @@ impl TextRun {
             // SAFETY: all UTF-16 text, COM interfaces and bounded dimensions outlive the call.
             factory.CreateTextLayout(&encoded, format, room, height)?
         };
+        crate::switcher_font::track(&layout, &encoded, -0.016 * 16.0)?;
         let caret_position =
             u32::try_from(text[..editor.caret()].encode_utf16().count()).unwrap_or(u32::MAX);
         let (mut x, mut y) = (0.0, 0.0);
@@ -111,6 +112,7 @@ impl TextRun {
         target: &ID2D1DCRenderTarget,
         text: &ID2D1SolidColorBrush,
         selected: &ID2D1SolidColorBrush,
+        caret: &ID2D1SolidColorBrush,
     ) {
         unsafe {
             // SAFETY: the caller owns this live target's BeginDraw/EndDraw pair, every COM
@@ -132,8 +134,8 @@ impl TextRun {
                 target.DrawLine(
                     Vector2::new(self.caret_x, 10.0),
                     Vector2::new(self.caret_x, self.clip.bottom - 10.0),
-                    text,
-                    1.0,
+                    caret,
+                    1.5,
                     None,
                 );
             }

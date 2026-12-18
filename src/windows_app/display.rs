@@ -2,7 +2,7 @@ use super::App;
 use crate::preview::DwmPreview;
 use crate::win32::{monitor_info, monitor_near_cursor, native_rect, rect_from_native};
 use alttabio::dialog_layout::Rect;
-use alttabio::overlay_window::overlay_bounds;
+use alttabio::overlay_window::display_bounds;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromRect};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
@@ -16,11 +16,12 @@ impl App {
             (lparam.0 as *const RECT).as_ref()
         };
         if let Some(suggested) = suggested {
-            let bounds = match monitor_work_area_from_rect(*suggested) {
-                Ok(work_area) => {
+            let bounds = match monitor_bounds_from_rect(*suggested) {
+                Ok((screen, work_area)) => {
                     // SAFETY: the live overlay has already received the new DPI.
                     let dpi = unsafe { GetDpiForWindow(self.hwnd) };
-                    native_rect(overlay_bounds(
+                    native_rect(display_bounds(
+                        screen,
                         work_area,
                         dpi,
                         self.settings.appearance.preview,
@@ -111,7 +112,9 @@ impl App {
 
 pub(super) fn position_on_cursor_monitor(hwnd: HWND, preview: bool) -> Result<()> {
     let monitor = monitor_near_cursor()?;
-    let work_area = rect_from_native(monitor_info(monitor)?.rcWork);
+    let info = monitor_info(monitor)?;
+    let screen = rect_from_native(info.rcMonitor);
+    let work_area = rect_from_native(info.rcWork);
     let (mut dpi, mut vertical) = (96, 96);
     // SAFETY: the monitor is borrowed and both outputs are writable for this call.
     if unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut vertical) }
@@ -120,7 +123,7 @@ pub(super) fn position_on_cursor_monitor(hwnd: HWND, preview: bool) -> Result<()
         // SAFETY: the overlay is live on the UI thread.
         dpi = unsafe { GetDpiForWindow(hwnd) };
     }
-    let bounds = native_rect(overlay_bounds(work_area, dpi, preview));
+    let bounds = native_rect(display_bounds(screen, work_area, dpi, preview));
     unsafe {
         // SAFETY: HWND is live; the calculated dimensions are within the selected work area.
         SetWindowPos(
@@ -136,10 +139,14 @@ pub(super) fn position_on_cursor_monitor(hwnd: HWND, preview: bool) -> Result<()
     Ok(())
 }
 
-fn monitor_work_area_from_rect(rectangle: RECT) -> Result<Rect> {
+fn monitor_bounds_from_rect(rectangle: RECT) -> Result<(Rect, Rect)> {
     let monitor = unsafe {
         // SAFETY: rectangle is initialized and the fallback flag requests the nearest monitor.
         MonitorFromRect(&raw const rectangle, MONITOR_DEFAULTTONEAREST)
     };
-    Ok(rect_from_native(monitor_info(monitor)?.rcWork))
+    let info = monitor_info(monitor)?;
+    Ok((
+        rect_from_native(info.rcMonitor),
+        rect_from_native(info.rcWork),
+    ))
 }

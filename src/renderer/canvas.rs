@@ -6,15 +6,14 @@ use alttabio::filter_feedback::{hint_width, match_range};
 use alttabio::localization::tr;
 use alttabio::overlay_layout::{
     LogicalRect, OverlayLayout, close_glyph_geometry, task_text_vertical_layout,
-    window_frame_geometry,
 };
 use alttabio::switcher::{SwitchTask, Switcher};
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_F};
+use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_ELLIPSE, D2D1_ROUNDED_RECT, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_MEASURING_MODE_NATURAL, DWRITE_TEXT_RANGE, IDWriteFactory,
+    DWRITE_FONT_WEIGHT, DWRITE_MEASURING_MODE_NATURAL, DWRITE_TEXT_RANGE, IDWriteFactory,
     IDWriteTextFormat,
 };
 use windows::core::Result;
@@ -68,10 +67,9 @@ impl Canvas<'_> {
             self.frame_radius(PANEL_RADIUS),
             &self.resources.background,
         );
-        if self.options.visible_borders {
-            self.draw_window_border(size);
-        }
-        if let Some(frame) = preview_frame {
+        if self.options.full_desktop_preview
+            && let Some(frame) = preview_frame
+        {
             self.draw_preview_frame(frame);
         }
         if self.options.style.search {
@@ -168,35 +166,13 @@ impl Canvas<'_> {
         radius * f32::from(self.resources.metrics.dpi) / f32::from(self.layout.dpi)
     }
 
-    fn draw_window_border(&self, size: D2D_SIZE_F) {
-        let frame = window_frame_geometry(size.width, size.height, self.scale);
-        let rect = rounded_rect(
-            frame.rect,
-            self.frame_radius(PANEL_RADIUS) - 0.5 / self.scale,
-        );
-        unsafe {
-            // SAFETY: the target and brush are valid on this UI thread and `rect` outlives the
-            // call.
-            self.resources.target.DrawRoundedRectangle(
-                &raw const rect,
-                &self.resources.window_border_brush,
-                frame.stroke_width,
-                None,
-            );
-        }
-    }
-
     #[allow(
         clippy::cast_precision_loss,
         reason = "the preview frame is an on-screen pixel rectangle represented exactly as f32"
     )]
     fn draw_preview_frame(&self, frame: PreviewFrame) {
-        let inset = if self.options.visible_borders {
-            0.5
-        } else {
-            1.0
-        };
-        let radius = self.frame_radius(PREVIEW_RADIUS) - inset / frame.scale;
+        let inset = 1.0;
+        let radius = self.frame_radius(PREVIEW_RADIUS);
         let rect = D2D1_ROUNDED_RECT {
             rect: D2D_RECT_F {
                 left: (frame.rect.left as f32 + inset) / frame.scale,
@@ -212,14 +188,6 @@ impl Canvas<'_> {
             // SAFETY: the target and brushes are valid on this UI thread and `rect` outlives both
             // calls.
             target.FillRoundedRectangle(&raw const rect, &self.resources.preview_background_brush);
-            if self.options.visible_borders {
-                target.DrawRoundedRectangle(
-                    &raw const rect,
-                    &self.resources.preview_border_brush,
-                    1.0 / frame.scale,
-                    None,
-                );
-            }
         }
     }
 
@@ -289,14 +257,13 @@ impl Canvas<'_> {
                     bottom,
                 };
                 let encoded = encode(utf16, text);
-                if let Some(range) = match_range(text, query)
-                    && self
-                        .highlight(encoded, format, area, brush, (range, highlight))
-                        .is_ok()
+                let matched = match_range(text, query).map(|range| (range, highlight));
+                if self
+                    .draw_label(encoded, format, area, brush, matched)
+                    .is_err()
                 {
-                    return;
+                    self.draw_plain(encoded, format, area, brush);
                 }
-                self.draw_text(encoded, format, area, brush);
             };
         label(
             title,
@@ -315,18 +282,22 @@ impl Canvas<'_> {
         }
     }
 
-    fn highlight(
+    fn draw_label(
         &self,
         text: &[u16],
         format: &IDWriteTextFormat,
         area: LogicalRect,
         brush: &ID2D1SolidColorBrush,
-        matched: (std::ops::Range<u32>, &ID2D1SolidColorBrush),
+        matched: Option<(std::ops::Range<u32>, &ID2D1SolidColorBrush)>,
     ) -> Result<()> {
-        let (span, ink) = matched;
-        let range = DWRITE_TEXT_RANGE {
-            startPosition: span.start,
-            length: span.end - span.start,
+        let spacing = if format == &self.text.search {
+            -0.016
+        } else if format == &self.text.hint {
+            -0.01
+        } else if format == &self.text.detail {
+            -0.007
+        } else {
+            -0.015
         };
         // SAFETY: the matched range indexes this UTF-16 run. Both brushes live through drawing.
         unsafe {
@@ -336,8 +307,17 @@ impl Canvas<'_> {
                 area.right - area.left,
                 area.bottom - area.top,
             )?;
-            layout.SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, range)?;
-            layout.SetDrawingEffect(ink, range)?;
+            crate::switcher_font::track(&layout, text, spacing * format.GetFontSize())?;
+            if let Some((span, ink)) = matched {
+                let range = DWRITE_TEXT_RANGE {
+                    startPosition: span.start,
+                    length: span.end - span.start,
+                };
+                if format != &self.text.selected_title {
+                    layout.SetFontWeight(DWRITE_FONT_WEIGHT(480), range)?;
+                }
+                layout.SetDrawingEffect(ink, range)?;
+            }
             self.resources.target.DrawTextLayout(
                 Vector2::new(area.left, area.top),
                 &layout,
@@ -349,6 +329,20 @@ impl Canvas<'_> {
     }
 
     fn draw_text(
+        &self,
+        text: &[u16],
+        format: &IDWriteTextFormat,
+        bounds: LogicalRect,
+        brush: &ID2D1SolidColorBrush,
+    ) {
+        if format != &self.text.number && self.draw_label(text, format, bounds, brush, None).is_ok()
+        {
+            return;
+        }
+        self.draw_plain(text, format, bounds, brush);
+    }
+
+    fn draw_plain(
         &self,
         text: &[u16],
         format: &IDWriteTextFormat,

@@ -38,6 +38,8 @@ mod single_instance;
 #[cfg(windows)]
 mod startup;
 #[cfg(windows)]
+mod switcher_font;
+#[cfg(windows)]
 mod task_icon;
 #[cfg(windows)]
 mod task_query;

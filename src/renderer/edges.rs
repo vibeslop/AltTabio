@@ -39,7 +39,7 @@ impl Edges {
         };
         let scale = layout_scale(dpi);
         let pad = alttabio::dialog_layout::scale(
-            48,
+            144,
             u32::from(alttabio::overlay_layout::layout_dpi(dpi)),
         );
         let bounds = RECT {
@@ -49,8 +49,8 @@ impl Edges {
             bottom: panel.bottom + pad,
         };
         self.shadow
-            .show(parent, (bounds, dpi, theme, false), |surface| {
-                paint_shadow(surface, scale, pad);
+            .show(parent, (bounds, dpi, theme, borders), |surface| {
+                paint_shadow(surface, scale, pad, theme, borders);
             })?;
         let Some(rect) = frame.filter(|r| r.right > r.left && r.bottom > r.top) else {
             self.preview.hide();
@@ -156,7 +156,22 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
     pixels.fill([0; 4]);
     let palette = theme.palette();
     let bg = palette.background;
-    let edge = if borders { palette.preview_border } else { bg };
+    let tint = palette.preview_border;
+    let alpha = if borders { palette.preview_alpha } else { 0 };
+    let premultiply = |v: u8| (f32::from(v) * f32::from(alpha) / 255.).round() as u8;
+    let ring = [
+        premultiply(tint.blue),
+        premultiply(tint.green),
+        premultiply(tint.red),
+        alpha,
+    ];
+    for line in pixels.chunks_exact_mut(width) {
+        line[0] = ring;
+        line[width - 1] = ring;
+    }
+    pixels[..width].fill(ring);
+    pixels[(height - 1) * width..].fill(ring);
+    let radius = radius + 1.;
     let span = (radius.ceil() as usize + 1).min(width / 2).min(height / 2);
     for y in 0..span {
         for x in 0..span {
@@ -167,12 +182,14 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
             let outside = (distance + 0.5).clamp(0., 1.);
             let alpha = (distance + 1.5).clamp(0., 1.);
             let channel = |base: u8, line: u8| {
-                (f32::from(base) * outside + f32::from(line) * (alpha - outside)).round() as u8
+                let line = f32::from(base)
+                    + (f32::from(line) - f32::from(base)) * f32::from(ring[3]) / 255.;
+                (f32::from(base) * outside + line * (alpha - outside)).round() as u8
             };
             let pixel = [
-                channel(bg.blue, edge.blue),
-                channel(bg.green, edge.green),
-                channel(bg.red, edge.red),
+                channel(bg.blue, tint.blue),
+                channel(bg.green, tint.green),
+                channel(bg.red, tint.red),
                 (255. * alpha).round() as u8,
             ];
             for row in [y, height - 1 - y] {
@@ -183,38 +200,135 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
     }
 }
 
+#[derive(Clone, Copy)]
+struct Shadow {
+    color: [u8; 4],
+    offset: f32,
+    blur: f32,
+    spread: f32,
+}
+
+impl Shadow {
+    const fn new(rgba: u32, offset: f32, blur: f32, spread: f32) -> Self {
+        Self {
+            color: rgba.to_be_bytes(),
+            offset,
+            blur,
+            spread,
+        }
+    }
+
+    /// Approximate the Gaussian integral for a straight edge. Compute the profiles once
+    /// per axis so painting a cached shadow takes no per-pixel exponentials.
+    fn coverage(self, offset: f32) -> f32 {
+        let z = (offset + self.spread) * 2.0 / self.blur;
+        0.5 + 0.5 * (0.797_884_6 * (z + 0.044_715 * z * z * z)).tanh()
+    }
+}
+
+fn layers(theme: ResolvedTheme) -> ([Shadow; 3], [u8; 4]) {
+    match theme {
+        ResolvedTheme::Dark => (
+            [
+                Shadow::new(0x0608_0C66, 5., 14., -2.),
+                Shadow::new(0x0306_10A3, 24., 72., -8.),
+                Shadow::new(0x0408_1533, 6., 100., 0.),
+            ],
+            [255, 255, 255, 48],
+        ),
+        ResolvedTheme::Light => (
+            [
+                Shadow::new(0x0916_2738, 4., 12., -2.),
+                Shadow::new(0x0A16_2B55, 24., 72., -8.),
+                Shadow::new(0x101D_391F, 6., 96., 0.),
+            ],
+            [19, 38, 58, 38],
+        ),
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "premultiplied components are bounded by the 8-bit source alpha"
+)]
+fn composite(
+    layers: [Shadow; 3],
+    x: [f32; 3],
+    y: [f32; 3],
+    rim: [u8; 4],
+    distance: f32,
+) -> [u8; 4] {
+    let mut result = [0.0; 4];
+    let mut over = |[r, g, b, a]: [u8; 4], coverage: f32| {
+        let weight = (1.0 - result[3] / 255.0) * f32::from(a) * coverage / 255.;
+        for (out, channel) in result.iter_mut().zip([b, g, r, 255]) {
+            *out += weight * f32::from(channel);
+        }
+    };
+    over(rim, (1.5 - distance).clamp(0., 1.));
+    for (i, shadow) in layers.iter().enumerate() {
+        over(shadow.color, x[i] * y[i]);
+    }
+    let coverage = (distance + 0.5).clamp(0., 1.);
+    result.map(|c| (coverage * c).round() as u8)
+}
+
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "bounded on-screen coordinates and clamped shadow coverage"
+    reason = "bounded on-screen coordinates"
 )]
-fn paint_shadow(surface: &mut Surface, scale: f32, padding: i32) {
+fn paint_shadow(
+    surface: &mut Surface,
+    scale: f32,
+    padding: i32,
+    theme: ResolvedTheme,
+    borders: bool,
+) {
     let width = surface.size.cx as usize;
     let height = surface.size.cy as usize;
     let pixels = surface.pixels_mut();
     let radius = super::PANEL_RADIUS;
-    let span = padding as usize + (radius * scale).ceil() as usize;
-    let alpha = |x: f32, y: f32| {
-        let distance = (radius - x).max(0.).hypot((radius - y).max(0.)) - radius;
-        let soft = (1.0 - distance / 48.0).clamp(0., 1.);
-        let near = (1.0 - distance / 9.0).clamp(0., 1.);
-        [
-            0,
-            0,
-            0,
-            ((58. * soft * soft + 22. * near * near) * (distance + 0.5).clamp(0., 1.)).round()
-                as u8,
-        ]
-    };
+    let (layers, mut rim) = layers(theme);
+    if !borders {
+        rim[3] = 0;
+    }
     let offset = |n: usize| (n as f32 + 0.5 - padding as f32) / scale;
+    let span = (2 * padding as usize).min(width.div_ceil(2));
+    let samples = (0..span)
+        .map(|i| {
+            let x = offset(i);
+            let far = offset(width - 1 - i);
+            (x, layers.map(|s| s.coverage(x) * s.coverage(far)))
+        })
+        .collect::<Vec<_>>();
     for (row, line) in pixels.chunks_exact_mut(width).enumerate() {
-        let y = offset(row.min(height - row - 1));
-        line.fill(alpha(radius, y));
-        for x in 0..span.min(width / 2) {
-            let pixel = alpha(offset(x), y);
-            line[x] = pixel;
-            line[width - 1 - x] = pixel;
+        let top = offset(row);
+        let bottom = offset(height - row - 1);
+        let y = top.min(bottom);
+        let vertical = layers.map(|s| s.coverage(top - s.offset) * s.coverage(bottom + s.offset));
+        line.fill(if y > 0. {
+            [0; 4]
+        } else {
+            composite(layers, [1.; 3], vertical, rim, -y * scale)
+        });
+        for (i, &(x, horizontal)) in samples.iter().enumerate() {
+            let distance = if x < 0. && y >= radius {
+                -x
+            } else if y >= radius || (x >= radius && y > 0.) {
+                break;
+            } else if x >= radius {
+                -y
+            } else {
+                let dx = radius - x;
+                let dy = radius - y;
+                (dx * dx + dy * dy).sqrt() - radius
+            };
+            let pixel = composite(layers, horizontal, vertical, rim, distance * scale);
+            line[i] = pixel;
+            line[width - i - 1] = pixel;
         }
     }
 }
@@ -222,6 +336,21 @@ fn paint_shadow(surface: &mut Surface, scale: f32, padding: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horizontal_shadow_fades_continuously_across_the_corner_join() -> Result<()> {
+        for theme in [ResolvedTheme::Light, ResolvedTheme::Dark] {
+            let mut surface = Surface::new(768, 480)?;
+            paint_shadow(&mut surface, 1., 144, theme, true);
+            for row in [125, 356] {
+                let line = &surface.pixels_mut()[row * 768..][..768];
+                assert!(line[144][3] < line[384][3]);
+                assert!(line.windows(2).all(|p| p[0][3].abs_diff(p[1][3]) <= 3));
+                assert!(line.iter().eq(line.iter().rev()));
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn edge_layers_leave_content_clear_and_follow_each_theme() -> Result<()> {
@@ -240,25 +369,28 @@ mod tests {
                     for i in [0, 159, 95 * 160, 96 * 160 - 1] {
                         assert_eq!(pixels[i], [bg.blue, bg.green, bg.red, 255]);
                     }
-                    let edge = if borders {
-                        theme.palette().preview_border
-                    } else {
-                        bg
-                    };
-                    let straight = usize::try_from(pad / 6).unwrap_or_default();
-                    assert_eq!(pixels[straight], [edge.blue, edge.green, edge.red, 255]);
+                    assert_eq!(
+                        pixels[80][3],
+                        if borders {
+                            theme.palette().preview_alpha
+                        } else {
+                            0
+                        }
+                    );
+                    assert_eq!(pixels[160 + 80], [0; 4]);
                     assert_eq!(pixels[48 * 160 + 80], [0; 4]);
                     assert!(pixels.iter().any(|p| p[3] > 0 && p[3] < 255));
                     assert!(pixels.iter().all(|p| p[..3].iter().all(|c| *c <= p[3])));
                 }
             }
             let mut shadow = Surface::new(400, 300)?;
-            paint_shadow(&mut shadow, factor, pad);
+            paint_shadow(&mut shadow, factor, pad, ResolvedTheme::Dark, true);
             let pixels = shadow.pixels_mut();
             let y = usize::try_from(pad).unwrap_or_default();
-            assert_eq!(pixels[0], [0; 4]);
+            assert!(pixels[0][3] < 16);
             assert_eq!(pixels[150 * 400 + 200], [0; 4]);
             assert!(pixels[y * 400 + y][3] > 0);
+            assert!(pixels[(300 - y) * 400 + 200][3] > pixels[(y - 1) * 400 + 200][3]);
             assert!(pixels[(y - 1) * 400 + 200][3] > pixels[(y - 10) * 400 + 200][3]);
         }
         Ok(())

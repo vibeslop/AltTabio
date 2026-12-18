@@ -98,15 +98,14 @@ impl DwmPreview {
             bottom: height - padding,
         };
         let border_width = 1;
-        let content_host = inset_rectangle(host, border_width);
         let placement = if self.full_desktop {
-            desktop_preview_layout(self.source, content_host, source_size.cx, source_size.cy)
+            desktop_preview_layout(self.source, host, source_size.cx, source_size.cy)
                 .unwrap_or_else(|| {
-                    let destination = fit_rectangle(content_host, source_size.cx, source_size.cy);
+                    let destination = fit_rectangle(host, source_size.cx, source_size.cy);
                     PreviewPlacement::new(destination, destination, RECT::default(), false)
                 })
         } else {
-            window_preview_layout(content_host, source_size.cx, source_size.cy)
+            window_preview_layout(host, source_size.cx, source_size.cy)
         };
         let destination = placement.thumbnail_destination;
         if destination.right <= destination.left || destination.bottom <= destination.top {
@@ -138,7 +137,7 @@ impl DwmPreview {
         self.frame = Some(outset_rectangle(
             placement.frame_content,
             border_width,
-            host,
+            client,
         ));
         Ok(())
     }
@@ -236,15 +235,6 @@ fn desktop_preview_layout(
 fn window_preview_layout(host: RECT, source_width: i32, source_height: i32) -> PreviewPlacement {
     let destination = fit_rectangle(host, source_width, source_height);
     PreviewPlacement::new(destination, destination, RECT::default(), false)
-}
-
-const fn inset_rectangle(rectangle: RECT, amount: i32) -> RECT {
-    RECT {
-        left: rectangle.left.saturating_add(amount),
-        top: rectangle.top.saturating_add(amount),
-        right: rectangle.right.saturating_sub(amount),
-        bottom: rectangle.bottom.saturating_sub(amount),
-    }
 }
 
 fn outset_rectangle(rectangle: RECT, amount: i32, bounds: RECT) -> RECT {
@@ -433,20 +423,30 @@ mod tests {
     }
 
     #[test]
-    fn preview_border_stays_inside_the_host() {
-        let host = RECT {
-            left: 100,
-            top: 50,
-            right: 900,
-            bottom: 850,
+    fn preview_keeps_every_pixel_inside_the_border() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1136,
+            bottom: 468,
         };
-        let content = inset_rectangle(host, 2);
-        let preview = fit_rectangle(content, 1600, 900);
-
-        assert_eq!(outset_rectangle(preview, 2, host).left, 100);
-        assert_eq!(outset_rectangle(preview, 2, host).right, 900);
-        assert!(outset_rectangle(preview, 2, host).top >= host.top);
-        assert!(outset_rectangle(preview, 2, host).bottom <= host.bottom);
+        let host = RECT {
+            left: 510,
+            top: 12,
+            right: 1124,
+            bottom: 456,
+        };
+        let placement = window_preview_layout(host, 1228, 888);
+        assert_eq!(placement.thumbnail_destination, host);
+        assert_eq!(
+            outset_rectangle(placement.frame_content, 1, client),
+            RECT {
+                left: 509,
+                top: 11,
+                right: 1125,
+                bottom: 457
+            }
+        );
     }
 
     #[test]

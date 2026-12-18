@@ -7,6 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateIcon, CreateWindowExW, DestroyIcon, DestroyWindow, HICON, SW_SHOWNOACTIVATE, ShowWindow,
     WS_EX_TOOLWINDOW, WS_POPUP,
 };
+use windows::core::w;
 
 struct Fixture {
     window: HWND,

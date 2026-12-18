@@ -1,5 +1,6 @@
 use super::text::TextRun;
 use crate::layered_surface::Surface;
+use crate::switcher_font::SwitcherFont;
 use alttabio::text_edit::QueryText;
 use alttabio::theme::{ResolvedTheme, Rgb8};
 use std::cell::{Cell, RefCell};
@@ -13,12 +14,11 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP,
     DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::{Result, w};
+use windows::core::Result;
 use windows_numerics::Vector2;
 
 pub(super) struct Painter {
@@ -30,6 +30,7 @@ pub(super) struct Painter {
     surface: Option<Surface>,
     scroll: Cell<f32>,
     text_run: RefCell<Option<TextRun>>,
+    _font: Option<SwitcherFont>,
 }
 
 impl Painter {
@@ -42,10 +43,12 @@ impl Painter {
                 DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED)?,
             )
         };
+        let font = SwitcherFont::load(&write);
         Ok(Self {
             hover_clear: false,
             factory,
-            query_format: text_format(&write, 16.0)?,
+            query_format: text_format(&write, font.as_ref())?,
+            _font: font,
             write,
             target: None,
             surface: None,
@@ -126,13 +129,14 @@ impl Painter {
         let width = surface.size.cx as f32 / factor;
         let height = surface.size.cy as f32 / factor;
         let palette = theme.palette();
-        let (text, accent, selected) = unsafe {
+        let (text, accent, selected, caret) = unsafe {
             // SAFETY: all colors remain valid for their synchronous creation calls and the
             // brushes belong to this live target. The field and its text are fully opaque.
             (
                 target.CreateSolidColorBrush(&color(palette.primary, 1.0), None)?,
                 target.CreateSolidColorBrush(&color(palette.accent, 1.0), None)?,
                 target.CreateSolidColorBrush(&color(palette.query_selection, 1.0), None)?,
+                target.CreateSolidColorBrush(&color(palette.caret, 1.0), None)?,
             )
         };
         let run = TextRun::new(
@@ -149,7 +153,7 @@ impl Painter {
             // fallible calls or early returns occur between BeginDraw and EndDraw below.
             target.BeginDraw();
             target.Clear(Some(&color(palette.background, 1.0)));
-            run.draw(target, &text, &selected);
+            run.draw(target, &text, &selected, &caret);
             if self.hover_clear {
                 draw_clear_glyph(target, &accent, height);
             } else {
@@ -209,18 +213,10 @@ fn draw_clear_glyph(target: &ID2D1DCRenderTarget, brush: &ID2D1SolidColorBrush, 
     }
 }
 
-fn text_format(factory: &IDWriteFactory, size: f32) -> Result<IDWriteTextFormat> {
+fn text_format(factory: &IDWriteFactory, font: Option<&SwitcherFont>) -> Result<IDWriteTextFormat> {
+    let format = crate::switcher_font::format(factory, font, 16., 400)?;
+    // SAFETY: the query owns this live DirectWrite format.
     unsafe {
-        // SAFETY: both strings are static UTF-16; the returned format owns its COM reference.
-        let format = factory.CreateTextFormat(
-            w!("Segoe UI Variable Text"),
-            None,
-            DWRITE_FONT_WEIGHT_NORMAL,
-            DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL,
-            size,
-            w!("en-us"),
-        )?;
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
         format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
         Ok(format)

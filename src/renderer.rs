@@ -8,6 +8,7 @@ mod icons;
 #[cfg(test)]
 mod first_frame_tests;
 
+use crate::switcher_font::SwitcherFont;
 use crate::task_icon::TaskIcons;
 use alttabio::close_button::CloseButtonVisualState;
 use alttabio::failure_run::FailureRun;
@@ -27,23 +28,22 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
-    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory,
-    IDWriteFactory, IDWriteTextFormat,
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
+    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Gdi::{COLOR_BACKGROUND, GetSysColor};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
-use windows::core::{Result, w};
+use windows::core::Result;
 
 pub struct Renderer {
     d2d_factory: ID2D1Factory,
     write_factory: IDWriteFactory,
     roomy_text: TextFormats,
     compact_text: TextFormats,
+    _font: Option<SwitcherFont>,
     theme: ResolvedTheme,
     resources: Option<RenderResources>,
     utf16: Vec<u16>,
@@ -65,9 +65,7 @@ struct RenderResources {
     target: ID2D1HwndRenderTarget,
     metrics: RenderTargetMetrics,
     background: ID2D1SolidColorBrush,
-    window_border_brush: ID2D1SolidColorBrush,
     preview_background_brush: ID2D1SolidColorBrush,
-    preview_border_brush: ID2D1SolidColorBrush,
     selected_brush: ID2D1SolidColorBrush,
     close_hover_brush: ID2D1SolidColorBrush,
     close_pressed_brush: ID2D1SolidColorBrush,
@@ -130,7 +128,7 @@ struct PreviewFrame {
 
 #[derive(Clone, Copy)]
 pub struct RenderOptions {
-    visible_borders: bool,
+    full_desktop_preview: bool,
     show_app_names: bool,
     style: ListStyle,
     large_icons: bool,
@@ -139,8 +137,8 @@ pub struct RenderOptions {
 impl From<&Settings> for RenderOptions {
     fn from(settings: &Settings) -> Self {
         Self {
-            visible_borders: settings.appearance.visible_borders,
             show_app_names: settings.appearance.show_app_names,
+            full_desktop_preview: settings.appearance.full_desktop_preview,
             style: settings.list_style(),
             large_icons: settings.appearance.large_icons,
         }
@@ -159,14 +157,16 @@ impl Renderer {
             // windows-rs interface owns its reference count.
             DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED)
         }?;
-        let roomy_text = create_text_formats(&write_factory, 15.0, 13.0, 12.0)?;
-        let compact_text = create_text_formats(&write_factory, 15.0, 12.0, 12.0)?;
+        let font = SwitcherFont::load(&write_factory);
+        let roomy_text = create_text_formats(&write_factory, font.as_ref(), 15.0, 13.0, 12.0)?;
+        let compact_text = create_text_formats(&write_factory, font.as_ref(), 15.0, 12.0, 12.0)?;
 
         Ok(Self {
             d2d_factory,
             write_factory,
             roomy_text,
             compact_text,
+            _font: font,
             theme,
             resources: None,
             utf16: Vec::new(),
@@ -345,9 +345,7 @@ impl Renderer {
         Ok(RenderResources {
             metrics,
             background: create_brush(&target, color_from_rgb8(palette.background))?,
-            window_border_brush: create_brush(&target, color_from_rgb8(palette.window_border))?,
             preview_background_brush: create_brush(&target, windows_desktop_color())?,
-            preview_border_brush: create_brush(&target, color_from_rgb8(palette.preview_border))?,
             selected_brush: create_brush(&target, color_from_rgb8(palette.selected))?,
             close_hover_brush: create_brush(&target, color_from_rgb8(palette.close_hover))?,
             close_pressed_brush: create_brush(&target, color_from_rgb8(palette.close_pressed))?,
@@ -369,16 +367,14 @@ impl Renderer {
 
 fn create_text_formats(
     factory: &IDWriteFactory,
+    font: Option<&SwitcherFont>,
     title_size: f32,
     detail_size: f32,
     number_size: f32,
 ) -> Result<TextFormats> {
-    let number = create_text_format(
-        factory,
-        number_size,
-        DWRITE_TEXT_ALIGNMENT_CENTER,
-        DWRITE_FONT_WEIGHT_SEMI_BOLD,
-    )?;
+    let new_format =
+        |size, alignment, weight| create_text_format(factory, font, size, alignment, weight);
+    let number = new_format(number_size, DWRITE_TEXT_ALIGNMENT_CENTER, 540)?;
     let digits = "123456789".encode_utf16().collect::<Vec<_>>();
     // SAFETY: the format and UTF-16 run live through this measurement. One ink center for all
     // nine shortcuts keeps their baselines consistent, independent of the font's descenders.
@@ -389,36 +385,11 @@ fn create_text_formats(
     };
     let number_offset = (ink.top - ink.bottom) * 0.5;
     Ok(TextFormats {
-        title: create_text_format(
-            factory,
-            title_size,
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-            DWRITE_FONT_WEIGHT_NORMAL,
-        )?,
-        selected_title: create_text_format(
-            factory,
-            title_size,
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-            DWRITE_FONT_WEIGHT_SEMI_BOLD,
-        )?,
-        search: create_text_format(
-            factory,
-            16.0,
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-            DWRITE_FONT_WEIGHT_NORMAL,
-        )?,
-        hint: create_text_format(
-            factory,
-            13.0,
-            DWRITE_TEXT_ALIGNMENT_TRAILING,
-            DWRITE_FONT_WEIGHT_NORMAL,
-        )?,
-        detail: create_text_format(
-            factory,
-            detail_size,
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-            DWRITE_FONT_WEIGHT_NORMAL,
-        )?,
+        title: new_format(title_size, DWRITE_TEXT_ALIGNMENT_LEADING, 455)?,
+        selected_title: new_format(title_size, DWRITE_TEXT_ALIGNMENT_LEADING, 600)?,
+        search: new_format(16.0, DWRITE_TEXT_ALIGNMENT_LEADING, 400)?,
+        hint: new_format(13.0, DWRITE_TEXT_ALIGNMENT_TRAILING, 400)?,
+        detail: new_format(detail_size, DWRITE_TEXT_ALIGNMENT_LEADING, 420)?,
         number,
         number_offset,
     })
@@ -426,23 +397,12 @@ fn create_text_formats(
 
 fn create_text_format(
     factory: &IDWriteFactory,
+    font: Option<&SwitcherFont>,
     size: f32,
     alignment: DWRITE_TEXT_ALIGNMENT,
-    weight: DWRITE_FONT_WEIGHT,
+    weight: u16,
 ) -> Result<IDWriteTextFormat> {
-    let format = unsafe {
-        // SAFETY: both string arguments are static null-terminated UTF-16 strings and the returned
-        // windows-rs interface owns its reference count.
-        factory.CreateTextFormat(
-            w!("Segoe UI Variable Text"),
-            None,
-            weight,
-            DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL,
-            size,
-            w!("en-us"),
-        )
-    }?;
+    let format = crate::switcher_font::format(factory, font, size, weight)?;
     unsafe {
         // SAFETY: the format is a valid DirectWrite interface created on this thread.
         format.SetTextAlignment(alignment)?;

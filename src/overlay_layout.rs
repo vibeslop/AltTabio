@@ -398,26 +398,6 @@ pub fn close_glyph_geometry(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WindowFrameGeometry {
-    pub rect: LogicalRect,
-    pub stroke_width: f32,
-}
-
-#[must_use]
-pub fn window_frame_geometry(width: f32, height: f32, scale: f32) -> WindowFrameGeometry {
-    let pixel = 0.5 / scale;
-    WindowFrameGeometry {
-        rect: LogicalRect {
-            left: pixel,
-            top: pixel,
-            right: (width - pixel).max(pixel),
-            bottom: (height - pixel).max(pixel),
-        },
-        stroke_width: 1.0 / scale,
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TaskTextVerticalLayout {
     pub title_top: f32,
     pub title_bottom: f32,
@@ -440,11 +420,11 @@ pub fn task_text_vertical_layout(
             }
         } else {
             TaskTextVerticalLayout {
-                title_top: f32::midpoint(row_top, row_bottom) - 23.0,
-                title_bottom: f32::midpoint(row_top, row_bottom) + 1.0,
+                title_top: f32::midpoint(row_top, row_bottom) - 21.0,
+                title_bottom: f32::midpoint(row_top, row_bottom) - 1.0,
                 app_name: Some((
-                    f32::midpoint(row_top, row_bottom) + 1.0,
-                    f32::midpoint(row_top, row_bottom) + 21.0,
+                    f32::midpoint(row_top, row_bottom) + 2.0,
+                    f32::midpoint(row_top, row_bottom) + 20.0,
                 )),
             }
         }
@@ -662,12 +642,12 @@ mod tests {
     fn title_moves_up_when_app_names_are_shown() {
         let layout = task_text_vertical_layout(20.0, 78.0, true, false);
 
-        assert_close(layout.title_top, 26.0);
-        assert_close(layout.title_bottom, 50.0);
+        assert_close(layout.title_top, 28.0);
+        assert_close(layout.title_bottom, 48.0);
         assert!(layout.app_name.is_some());
         let (app_name_top, app_name_bottom) = layout.app_name.unwrap_or_default();
-        assert_close(app_name_top, 50.0);
-        assert_close(app_name_bottom, 70.0);
+        assert_close(app_name_top, 51.0);
+        assert_close(app_name_bottom, 69.0);
     }
 
     #[test]
@@ -677,16 +657,6 @@ mod tests {
         assert_close(layout.title_top, 19.0);
         assert_close(layout.title_bottom, 44.0);
         assert_eq!(layout.app_name, Some((40.0, 61.0)));
-    }
-
-    #[test]
-    fn window_border_aligns_to_one_physical_pixel_at_fractional_dpi() {
-        let scale = 1.5;
-        let frame = window_frame_geometry(1_600.0, 900.0, scale);
-
-        assert_close(frame.rect.left * scale, 0.5);
-        assert_close(frame.rect.top * scale, 0.5);
-        assert_close(frame.stroke_width * scale, 1.0);
     }
 
     #[test]
