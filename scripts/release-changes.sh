@@ -1,7 +1,8 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Print true if the release archive changed between <base> and <head>.
 # Ignore version bumps and files that cannot affect the archive.
-set -eu
+set -euo pipefail
+export LC_ALL=C
 
 base=$1
 head=$2
@@ -22,24 +23,27 @@ without_version() {
     esac
 }
 
-paths=$(git diff --name-only --no-renames "$base" "$head")
-while IFS= read -r path; do
+affects_archive() {
+    local path=$1
     case $path in
-        THIRD_PARTY_LICENSES.md) ;;
-        '' | docs/* | assets/site/* | tests/* | *.md | .gitignore | .github/workflows/ci.yml | scripts/build-icons.py)
-            continue ;;
+        THIRD_PARTY_LICENSES.md) return 0 ;;
+        docs/* | assets/site/* | tests/* | *.md | .gitignore | .github/workflows/ci.yml | scripts/build-icons.py)
+            return 1 ;;
         .github/workflows/windows-install.yml | scripts/windows/test-bootstrap.ps1 | scripts/release-changes.sh)
-            continue ;;
+            return 1 ;;
         Cargo.toml | *Cargo.lock | app.rc)
-            if [ "$(without_version "$base" "$path")" = "$(without_version "$head" "$path")" ]; then
-                continue
-            fi
-            ;;
+            [ "$(without_version "$base" "$path")" != "$(without_version "$head" "$path")" ] ;;
+        *) return 0 ;;
     esac
-    echo "$path changed since $base" >&2
-    echo true
-    exit 0
-done <<EOF
-$paths
-EOF
-echo false
+}
+
+git diff --name-only --no-renames -z "$base" "$head" -- | {
+    changed=false
+    while IFS= read -r -d '' path; do
+        if [ "$changed" = false ] && affects_archive "$path"; then
+            printf '%q changed since %s\n' "$path" "$base" >&2
+            changed=true
+        fi
+    done
+    echo "$changed"
+}
