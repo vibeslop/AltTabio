@@ -14,9 +14,9 @@ AltTabio is free and open source. It has no ads, accounts, or tracking. It only 
 
 ## Install
 
-[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe** and approve the install. AltTabio starts automatically. Press **Alt+Tab** to try it.
+[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe**. When AltTabio starts, press **Alt+Tab** to try it.
 
-Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup verifies the app inside it. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows) or [verify the ZIP yourself](docs/windows-install.md).
+Setup needs administrator access. Windows may show “Windows protected your PC” or “Unknown publisher” because the installer has no Windows code-signing certificate. Setup verifies the app inside it. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows) or [verify the ZIP yourself](docs/windows-install.md).
 
 ## Controls
 

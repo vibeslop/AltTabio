@@ -1,6 +1,6 @@
 # Verify the first Windows install
 
-The [Windows installer](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe) checks the bundled archive’s Minisign signature and release identity before extraction. The signature covers the ZIP. Windows can still show “Unknown publisher” for the installer. To verify the app independently before running any downloaded program, use the manual procedure below.
+The [Windows installer](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe) checks the bundled archive’s Minisign signature and release identity before extraction. The signature covers the ZIP. Windows may show “Windows protected your PC” or “Unknown publisher” for the installer. To verify the app independently before running any downloaded program, use the manual procedure below.
 
 Verify the Windows ZIP before extracting it or running `AltTabio.exe`. The release executable asks for administrator rights on its first launch. A successful download or an accepted UAC prompt does not authenticate it.
 

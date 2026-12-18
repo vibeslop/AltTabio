@@ -42,9 +42,9 @@ Windows Alt+Tab shows a strip of small thumbnails. With many windows open it is 
 
 ## Install
 
-[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe** and approve the install. AltTabio starts automatically. Press **Alt+Tab** to try it.
+[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe**. When AltTabio starts, press **Alt+Tab** to try it.
 
-Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup checks the bundled archive’s Minisign signature and release identity before installing it in `C:\Program Files\AltTabio`. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows).
+Setup needs administrator access. Windows may show “Windows protected your PC” or “Unknown publisher” because the installer has no Windows code-signing certificate. Setup checks the bundled archive’s Minisign signature and release identity before installing it in `C:\Program Files\AltTabio`. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows).
 
 To install by hand instead:
 

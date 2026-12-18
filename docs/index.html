@@ -116,7 +116,7 @@
         {"@type": "Question", "name": "Can I keep using my usual shortcut?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Hold Alt and tap Tab to cycle. Let go of Alt to switch. In the browser demo, hold Space instead. Your computer handles the usual shortcut before the page can."}},
         {"@type": "Question", "name": "Is AltTabio free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. There’s no subscription, account, or advertising. AltTabio is open source under the MIT license."}},
         {"@type": "Question", "name": "Does AltTabio collect my data?", "acceptedAnswer": {"@type": "Answer", "text": "No. Your window titles, previews, keystrokes, and settings stay on your computer. AltTabio doesn’t save previews or collect analytics. It contacts GitHub to check for and download updates. You can turn off automatic updates in Settings."}},
-        {"@type": "Question", "name": "Why does Windows show an unknown publisher?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio doesn’t have a Windows code-signing certificate. The installer checks the app’s release signature before installing it. If you’d like to verify the download yourself, follow the manual install steps."}},
+        {"@type": "Question", "name": "Why did Windows flag the installer?", "acceptedAnswer": {"@type": "Answer", "text": "SmartScreen may say “Windows protected your PC” when it doesn’t recognize a download. AltTabioSetup.exe has no Windows code-signing certificate, so Windows may also show “Unknown publisher.” The release signature covers the ZIP inside the installer. If you’re unsure, cancel and verify the ZIP yourself."}},
         {"@type": "Question", "name": "Why does Windows ask for administrator access?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio uses administrator access to handle Alt+Tab before Windows does and to close an unresponsive app when you ask it to. Read about the Windows prompt."}},
         {"@type": "Question", "name": "How do updates work?", "acceptedAnswer": {"@type": "Answer", "text": "By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again. To check manually, choose Check for Updates from the AltTabio icon in the Windows system tray."}},
         {"@type": "Question", "name": "How do I get the built-in switcher back?", "acceptedAnswer": {"@type": "Answer", "text": "Right-click the tray icon and choose Exit. Your usual switcher returns immediately. You can also turn off individual shortcuts in Settings and leave AltTabio running."}},
@@ -182,7 +182,7 @@
     </div>
     <small class="download-note" role="status">
       <span>Free and open source <span>·</span> Windows 10 &amp; 11 (64-bit)</span>
-      <span>Open <strong>AltTabioSetup.exe</strong> to finish installing. <a href="#faq-terminal">Unknown publisher?</a></span>
+      <span>Open <strong>AltTabioSetup.exe</strong> to finish installing. <a href="#faq-terminal">Windows warning?</a></span>
     </small>
   </section>
 
@@ -219,9 +219,8 @@
           Download for Windows
         </a>
       </div>
-      <p class="instruction">Open <strong>AltTabioSetup.exe</strong> and approve the install.
-        AltTabio starts automatically. Press <kbd>Alt+Tab</kbd> to try it.</p>
-      <p class="guide"><a href="#faq-terminal">Unknown publisher?</a>
+      <p class="instruction">Open <strong>AltTabioSetup.exe</strong>. When AltTabio starts, press <kbd>Alt+Tab</kbd> to try it.</p>
+      <p class="guide"><a href="#faq-terminal">Windows warning?</a>
         <a href="docs/#powershell-windows">PowerShell</a>
         <a href="docs/#download-windows">Manual install</a>
       </p>
@@ -260,10 +259,10 @@
           </div>
         </details>
         <details id="faq-terminal">
-          <summary>Why does Windows show an unknown publisher?<span class="plus" aria-hidden="true"></span></summary>
+          <summary>Why did Windows flag the installer?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
-            <p>AltTabio doesn’t have a Windows code-signing certificate. The installer checks the app’s release signature before installing it.</p>
-            <p>If you’d like to verify the download yourself, follow the <a href="docs/#download-windows">manual install steps</a>.</p>
+            <p>SmartScreen may say “Windows protected your PC” when it doesn’t recognize a download. AltTabioSetup.exe has no Windows code-signing certificate, so Windows may also show “Unknown publisher.”</p>
+            <p>The release signature covers the ZIP inside the installer. If you’re unsure, cancel and <a href="docs/#download-windows">verify the ZIP yourself</a>.</p>
           </div>
         </details>
         <details id="faq-windows">
