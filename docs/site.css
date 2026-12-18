@@ -353,6 +353,7 @@ header.stage{ box-shadow: 0 1px 0 var(--stage); }
 /* Narrow, the panel drops its preview, as the app does when the screen is too small for it. */
 @container (max-width: 600px){
   .desk .sw{
+    --column: calc(100% - 2 * var(--pad));
     width:26em;
     height:calc(6 * var(--stride) + 2 * var(--pad) + var(--footer));
     margin-block:calc(3em - var(--footer) / 2);
@@ -361,8 +362,6 @@ header.stage{ box-shadow: 0 1px 0 var(--stage); }
   .desk:not(.closed) .desk-front{ visibility: hidden; }
   .sw-well{ display: none; }
   .sw-list{ flex:1; }
-  .sw-filter{ width:calc(100% - 2 * var(--pad)); }
-  .sw.more-above::before, .sw.more-below::after{ left:50%; }
 
   .desk-front{ font-size: var(--u); }
   .desk .desk-front .win{ bottom:calc(var(--u) * 4.45 + 52px); }
