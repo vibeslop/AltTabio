@@ -156,7 +156,7 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
     pixels.fill([0; 4]);
     let palette = theme.palette();
     let bg = palette.background;
-    let edge = palette.preview_border;
+    let edge = if borders { palette.preview_border } else { bg };
     let span = (radius.ceil() as usize + 1).min(width / 2).min(height / 2);
     for y in 0..span {
         for x in 0..span {
@@ -165,11 +165,7 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
                 .hypot((radius - y as f32 - 0.5).max(0.))
                 - radius;
             let outside = (distance + 0.5).clamp(0., 1.);
-            let alpha = if borders {
-                (distance + 1.5).clamp(0., 1.)
-            } else {
-                outside
-            };
+            let alpha = (distance + 1.5).clamp(0., 1.);
             let channel = |base: u8, line: u8| {
                 (f32::from(base) * outside + f32::from(line) * (alpha - outside)).round() as u8
             };
@@ -244,6 +240,13 @@ mod tests {
                     for i in [0, 159, 95 * 160, 96 * 160 - 1] {
                         assert_eq!(pixels[i], [bg.blue, bg.green, bg.red, 255]);
                     }
+                    let edge = if borders {
+                        theme.palette().preview_border
+                    } else {
+                        bg
+                    };
+                    let straight = usize::try_from(pad / 6).unwrap_or_default();
+                    assert_eq!(pixels[straight], [edge.blue, edge.green, edge.red, 255]);
                     assert_eq!(pixels[48 * 160 + 80], [0; 4]);
                     assert!(pixels.iter().any(|p| p[3] > 0 && p[3] < 255));
                     assert!(pixels.iter().all(|p| p[..3].iter().all(|c| *c <= p[3])));

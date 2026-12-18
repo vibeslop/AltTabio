@@ -191,15 +191,21 @@ impl Canvas<'_> {
         reason = "the preview frame is an on-screen pixel rectangle represented exactly as f32"
     )]
     fn draw_preview_frame(&self, frame: PreviewFrame) {
+        let inset = if self.options.visible_borders {
+            0.5
+        } else {
+            1.0
+        };
+        let radius = self.frame_radius(PREVIEW_RADIUS) - inset / frame.scale;
         let rect = D2D1_ROUNDED_RECT {
             rect: D2D_RECT_F {
-                left: frame.rect.left as f32 / frame.scale + 0.5 / frame.scale,
-                top: frame.rect.top as f32 / frame.scale + 0.5 / frame.scale,
-                right: frame.rect.right as f32 / frame.scale - 0.5 / frame.scale,
-                bottom: frame.rect.bottom as f32 / frame.scale - 0.5 / frame.scale,
+                left: (frame.rect.left as f32 + inset) / frame.scale,
+                top: (frame.rect.top as f32 + inset) / frame.scale,
+                right: (frame.rect.right as f32 - inset) / frame.scale,
+                bottom: (frame.rect.bottom as f32 - inset) / frame.scale,
             },
-            radiusX: self.frame_radius(PREVIEW_RADIUS) - 0.5 / frame.scale,
-            radiusY: self.frame_radius(PREVIEW_RADIUS) - 0.5 / frame.scale,
+            radiusX: radius,
+            radiusY: radius,
         };
         let target = &self.resources.target;
         unsafe {
