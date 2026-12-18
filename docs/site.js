@@ -28,8 +28,39 @@
   /* Let visitors inspect the command and copy it themselves. */
   $$(".cmd button[aria-controls]").forEach((button) => {
     const command = document.getElementById(button.getAttribute("aria-controls"));
-    button.addEventListener("click", () => getSelection().selectAllChildren(command));
+    const hint = document.getElementById(button.getAttribute("aria-describedby"));
+    const instruction = (state, prompt) => {
+      const line = document.createElement("span");
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = /^(Mac|iP)/.test(navigator.platform) ? "Command+C" : "Ctrl+C";
+      line.className = state;
+      line.append(prompt, shortcut, " to copy it.");
+      return line;
+    };
+    const ready = instruction("ready", "Select the command and press ");
+    const selected = instruction("selected", "Command selected. Press ");
+    const touch = matchMedia("(hover: none) and (pointer: coarse)");
+    const describeSelection = () => {
+      const selection = getSelection();
+      const full = !selection.isCollapsed && selection.containsNode(command, true)
+        && selection.toString() === command.textContent;
+      const state = touch.matches ? "touch" : full ? "selected" : "ready";
+      if (hint.dataset.state === state) return;
+      hint.dataset.state = state;
+      if (touch.matches) hint.textContent = "Touch and hold the command, then tap Copy.";
+      else if (!ready.isConnected) hint.replaceChildren(ready, selected);
+    };
+    const select = () => getSelection().selectAllChildren(command);
+    /* A second click on selected text can collapse the range after the click event. */
+    command.addEventListener("click", () => requestAnimationFrame(() => {
+      if (getSelection().isCollapsed) select();
+    }));
+    button.addEventListener("click", select);
     button.hidden = false;
+    describeSelection();
+    hint.setAttribute("role", "status");
+    document.addEventListener("selectionchange", describeSelection);
+    touch.addEventListener("change", describeSelection);
   });
 
   const followFragment = () => {
