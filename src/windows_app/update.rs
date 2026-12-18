@@ -34,9 +34,7 @@ pub(super) struct Updates {
 
 impl Updates {
     fn request(&mut self) {
-        let effect = self
-            .session
-            .open(windows_updater::is_release_build(), Instant::now());
+        let effect = self.session.open(windows_updater::is_release_build());
         self.apply(&effect);
     }
 
@@ -109,7 +107,8 @@ impl Updates {
                         Err(error)
                     }
                 };
-                self.session.staged(result, now)
+                self.session.staged(result, now);
+                Effect::None
             }
             Completion::Relaunched(staged, result) => {
                 self.staged = Some(staged);

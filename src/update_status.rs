@@ -281,7 +281,6 @@ fn megabytes(bytes: u64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::{Checked, Step, Updater};
 
     #[test]
     fn translated_updates_preserve_commands_versions_progress_and_diagnostic_details() {
@@ -336,35 +335,6 @@ mod tests {
             version: Version::parse("1.3.1").unwrap_or_else(|| panic!("fixture version")),
             url: "fixture".into(),
         }
-    }
-
-    #[test]
-    fn observing_background_download_does_not_approve_restart() {
-        let mut policy = Updater::default();
-        assert_eq!(policy.check_due(), Step::Check);
-        assert!(matches!(
-            policy.checked(Ok(Checked::Available(update()))),
-            Step::Install(_)
-        ));
-        assert_eq!(policy.check_or_observe(), Step::None);
-        assert_eq!(policy.installed(Ok(())), Step::None);
-        assert_eq!(policy.check_or_observe(), Step::None);
-    }
-
-    #[test]
-    fn observing_check_requires_an_offer_and_explicit_approval() {
-        let mut policy = Updater::default();
-        assert_eq!(policy.check_due(), Step::Check);
-        assert_eq!(policy.check_or_observe(), Step::None);
-        assert_eq!(
-            policy.checked(Ok(Checked::Available(update()))),
-            Step::Offer(update())
-        );
-        assert_eq!(
-            policy.offer_answered(update(), true),
-            Step::Install(update())
-        );
-        assert_eq!(policy.installed(Ok(())), Step::Relaunch);
     }
 
     #[test]

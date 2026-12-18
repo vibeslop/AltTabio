@@ -93,7 +93,7 @@ mod tests {
         );
         assert!(verify(Cursor::new(ARCHIVE), SIGNATURE, version("9.0.1"), KEY).is_err());
         for (old, new) in [
-            ("windows-x64", "macos"),
+            ("windows-x64", "windows-arm64"),
             ("AltTabio-9", "OtherApp-9"),
             ("update v1", "update v2"),
         ] {

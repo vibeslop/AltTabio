@@ -1,5 +1,5 @@
 //! Update decisions and retained status, independent of native workers and windows.
-use crate::update::{Checked, Step, Update, Updater};
+use crate::update::{Checked, Update, Version};
 use crate::update_status::{Command, Failure, Stage, Status, View};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -18,8 +18,8 @@ pub enum Effect {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Job {
-    Check,
-    Stage,
+    Check { manual: bool },
+    Stage(Version),
     Prepare,
 }
 
@@ -53,7 +53,7 @@ impl Restart {
 }
 
 pub struct UpdateSession {
-    policy: Updater,
+    staged_version: Option<Version>,
     status: Status,
     offer: Option<Update>,
     job: Option<Job>,
@@ -61,7 +61,6 @@ pub struct UpdateSession {
     check_at: Instant,
     restart_at: Instant,
     automatic: bool,
-    check_requested: bool,
     restart: Restart,
 }
 
@@ -75,7 +74,7 @@ impl UpdateSession {
     #[must_use]
     pub fn new(now: Instant) -> Self {
         Self {
-            policy: Updater::default(),
+            staged_version: None,
             status: Status::Checking,
             offer: None,
             job: None,
@@ -83,29 +82,24 @@ impl UpdateSession {
             check_at: now + FIRST_CHECK,
             restart_at: now,
             automatic: false,
-            check_requested: false,
             restart: Restart::Waiting,
         }
     }
-}
 
-impl UpdateSession {
     /// Open or focus status. Only a first open starts a new check; completed results are retained.
-    pub fn open(&mut self, release: bool, now: Instant) -> Effect {
+    pub fn open(&mut self, release: bool) -> Effect {
         if !release {
             self.started = true;
             self.status = Status::LocalBuild;
             return Effect::None;
         }
-        if self.job == Some(Job::Check) {
-            self.check_requested = true;
-            let step = self.policy.check_or_observe();
-            return self.apply(step, now);
+        if let Some(Job::Check { manual }) = &mut self.job {
+            *manual = true;
         }
         if self.started {
             return Effect::None;
         }
-        self.check(now)
+        self.check(true)
     }
 
     pub fn command(&mut self, command: Command, now: Instant) -> Effect {
@@ -113,34 +107,43 @@ impl UpdateSession {
             return Effect::None;
         }
         match command {
-            Command::Check if self.policy.installed_version().is_none() => self.check(now),
-            Command::Install if self.policy.installed_version().is_none() => {
-                let Some(update) = self.offer.clone() else {
+            Command::Check if self.staged_version.is_none() => self.check(true),
+            Command::Install if self.staged_version.is_none() => {
+                let Some(update) = self.offer.take() else {
                     return Effect::None;
                 };
-                let step = self.policy.offer_answered(update, true);
-                if matches!(step, Step::Install(_)) {
-                    self.restart.approve();
-                }
-                self.apply(step, now)
+                self.restart.approve();
+                self.stage(update)
             }
             Command::Restart => {
-                if self.policy.installed_version().is_some() {
+                if self.staged_version.is_some() {
                     self.restart.approve();
                     self.restart_at = now;
                     Effect::None
                 } else {
-                    self.check(now)
+                    self.check(true)
                 }
             }
             _ => Effect::None,
         }
     }
 
-    fn check(&mut self, now: Instant) -> Effect {
-        self.check_requested = true;
-        let step = self.policy.check_or_observe();
-        self.apply(step, now)
+    fn check(&mut self, manual: bool) -> Effect {
+        self.started = true;
+        self.offer = None;
+        self.status = Status::Checking;
+        self.job = Some(Job::Check { manual });
+        Effect::Check { manual }
+    }
+
+    fn stage(&mut self, update: Update) -> Effect {
+        self.job = Some(Job::Stage(update.version));
+        self.status = Status::Downloading {
+            received: 0,
+            total: 0,
+        };
+        self.offer = Some(update.clone());
+        Effect::Stage(update)
     }
 
     pub fn tick(
@@ -151,17 +154,17 @@ impl UpdateSession {
         away: impl FnOnce() -> bool,
     ) -> Effect {
         self.configure_automatic(automatic, now);
-        if self.job.is_none() && automatic && now >= self.check_at {
-            self.check_at = now + INTERVAL;
-            let step = self.policy.check_due();
-            let effect = self.apply(step, now);
-            if effect != Effect::None {
-                return effect;
-            }
+        if self.job.is_some() {
+            return Effect::None;
         }
-        if self.job.is_some()
-            || self.policy.installed_version().is_none()
-            || !can_restart
+        if self.staged_version.is_none() {
+            if automatic && now >= self.check_at {
+                self.check_at = now + INTERVAL;
+                return self.check(false);
+            }
+            return Effect::None;
+        }
+        if !can_restart
             || now < self.restart_at
             || !(self.restart.approved() || (automatic && away()))
         {
@@ -177,30 +180,26 @@ impl UpdateSession {
     }
 
     pub fn checked(&mut self, result: Result<Checked, String>, now: Instant) -> Effect {
+        let Some(Job::Check { manual }) = self.job else {
+            return Effect::None;
+        };
         self.job = None;
         self.check_at = now + if result.is_err() { RETRY } else { INTERVAL };
-        match &result {
+        match result {
             Ok(Checked::UpToDate) => self.status = Status::Current(SystemTime::now()),
+            Ok(Checked::Available(update)) if self.automatic && !manual => {
+                return self.stage(update);
+            }
             Ok(Checked::Available(update)) => {
                 self.offer = Some(update.clone());
-                self.status = Status::Available(update.clone());
+                self.status = Status::Available(update);
             }
             Ok(Checked::Blocked(version, detail)) => {
-                self.status = Status::Blocked {
-                    version: *version,
-                    detail: detail.clone(),
-                }
+                self.status = Status::Blocked { version, detail }
             }
-            Err(error) => self.fail(None, error.clone()),
+            Err(error) => self.fail(None, error),
         }
-        let result = if !self.automatic && !self.check_requested {
-            Ok(Checked::UpToDate)
-        } else {
-            result
-        };
-        let step = self.policy.checked(result);
-        self.check_requested = false;
-        self.apply(step, now)
+        Effect::None
     }
 
     pub fn configure_automatic(&mut self, automatic: bool, now: Instant) {
@@ -210,35 +209,39 @@ impl UpdateSession {
         self.automatic = automatic;
     }
 
-    pub fn staged(&mut self, result: Result<(), Failure>, now: Instant) -> Effect {
+    pub fn staged(&mut self, result: Result<(), Failure>, now: Instant) {
+        let Some(Job::Stage(version)) = self.job else {
+            return;
+        };
         self.job = None;
-        let result = match result {
+        match result {
             Ok(()) => {
                 self.offer = None;
-                Ok(())
+                self.staged_version = Some(version);
+                self.status = Status::Ready(version);
+                if self.restart.approved() {
+                    self.restart_at = now;
+                }
             }
             Err(error) => {
                 self.check_at = now + INTERVAL;
                 self.restart.revoke();
-                self.fail(Some(error.stage), error.detail.clone());
-                Err(error.detail)
+                self.fail(Some(error.stage), error.detail);
             }
-        };
-        let step = self.policy.installed(result);
-        if let Some(version) = self.policy.installed_version() {
-            self.status = Status::Ready(version);
         }
-        self.apply(step, now)
     }
 
     pub fn prepared(&mut self, result: Result<(), String>, now: Instant) {
+        if self.job != Some(Job::Prepare) {
+            return;
+        }
         self.job = None;
         match result {
             Ok(()) => {
                 self.restart = Restart::Prepared {
                     approved: self.restart.approved(),
                 };
-                if let Some(version) = self.policy.installed_version() {
+                if let Some(version) = self.staged_version {
                     self.status = Status::Ready(version);
                 }
             }
@@ -257,7 +260,7 @@ impl UpdateSession {
     }
 
     pub fn progress(&mut self, status: Status) {
-        if self.job == Some(Job::Stage) {
+        if matches!(self.job, Some(Job::Stage(_))) {
             self.status = status;
         }
     }
@@ -270,10 +273,8 @@ impl UpdateSession {
             _ => Some(Stage::Download),
         };
         self.job = None;
-        self.policy = Updater::default();
+        self.staged_version = None;
         self.restart = Restart::Waiting;
-        self.restart.revoke();
-        self.check_requested = false;
         self.check_at = now + RETRY;
         self.fail(stage, "The update worker stopped unexpectedly".into());
     }
@@ -281,24 +282,14 @@ impl UpdateSession {
     pub fn start_failed(&mut self, effect: &Effect, error: String, now: Instant) {
         self.job = None;
         self.check_at = now + RETRY;
-        match effect {
-            Effect::Check { .. } => {
-                self.policy.checked(Err(error.clone()));
-            }
-            Effect::Stage(_) => {
-                self.policy.installed(Err(error.clone()));
-            }
-            Effect::PrepareRestart => {
-                self.policy = Updater::default();
-                self.restart = Restart::Waiting;
-            }
-            Effect::None | Effect::ApproveRestart => {}
-        }
         self.restart.revoke();
-        self.check_requested = false;
         let stage = match effect {
             Effect::Stage(_) => Some(Stage::Download),
-            Effect::PrepareRestart => Some(Stage::Prepare),
+            Effect::PrepareRestart => {
+                self.staged_version = None;
+                self.restart = Restart::Waiting;
+                Some(Stage::Prepare)
+            }
             _ => None,
         };
         self.fail(stage, error);
@@ -317,39 +308,6 @@ impl UpdateSession {
 
     fn fail(&mut self, stage: Option<Stage>, detail: String) {
         self.status = Status::Failed { stage, detail };
-    }
-
-    fn apply(&mut self, step: Step, now: Instant) -> Effect {
-        match step {
-            Step::None | Step::Report(_) => Effect::None,
-            Step::Offer(update) => {
-                self.offer = Some(update.clone());
-                self.status = Status::Available(update);
-                Effect::None
-            }
-            Step::Relaunch => {
-                self.restart_at = now;
-                Effect::None
-            }
-            Step::Check => {
-                self.started = true;
-                self.offer = None;
-                self.status = Status::Checking;
-                self.job = Some(Job::Check);
-                Effect::Check {
-                    manual: self.check_requested,
-                }
-            }
-            Step::Install(update) => {
-                self.job = Some(Job::Stage);
-                self.status = Status::Downloading {
-                    received: 0,
-                    total: 0,
-                };
-                self.offer = Some(update.clone());
-                Effect::Stage(update)
-            }
-        }
     }
 }
 
