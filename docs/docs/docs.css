@@ -1,7 +1,3 @@
-/* Docs: the contents beside one reading column. The page shows one system's instructions at a
-   time; the head script picks it before the first paint, and without script both stay. */
-[data-platform="windows"] [data-only="mac"], [data-platform="mac"] [data-only="windows"]{ display: none; }
-
 .docs{
   display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); grid-template-areas: "toc head" "toc body";
   column-gap: clamp(40px, 6vw, 88px); padding-top: clamp(40px, 6vw, 72px);
@@ -10,21 +6,6 @@
 .docs-head{ grid-area: head; }
 .docs-head h1{ font-size: clamp(2.25rem, 1.7rem + 1.6vw, 3rem); font-weight: 650; line-height: 1.05; letter-spacing: -0.025em; }
 .lede{ margin-top: 12px; font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem); line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
-
-/* The system switch: a segmented control on the page's own neutrals. */
-.platform{
-  position:relative; isolation:isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 28px; padding: 3px;
-  border-radius: 999px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line);
-}
-.platform button{
-  min-width: 104px; height: 36px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer;
-  font: 500 0.9375rem/1 var(--sans); color: var(--text-2); background: transparent;
-  transition: background-color var(--settle) var(--ease-out), color var(--settle) var(--ease-out), scale var(--settle) var(--ease-out);
-  -webkit-tap-highlight-color: transparent;
-}
-@media (hover: hover) and (pointer: fine){ .platform button:hover{ color: var(--text); } }
-/* Without script there is nothing to switch: both systems show. */
-:root:not([data-platform]) .platform{ display: none; }
 
 /* Contents: sticky beside the text, the current topic marked on the rule. */
 .toc{ grid-area: toc; position: sticky; top: 24px; align-self: start; max-height: calc(100svh - 48px); overflow-y: auto; padding-top: 8px; }
@@ -42,10 +23,10 @@
 .docs-body{ grid-area: body; }
 .docs-body section{ margin-top: clamp(48px, 6vw, 64px); }
 .docs-body section + section{ padding-top: clamp(48px, 6vw, 64px); border-top: 1px solid var(--line); }
-.docs-body :is(section, [data-only]) > * + *{ margin-top: 16px; }
+.docs-body :is(section, section > div[id]) > * + *{ margin-top: 16px; }
 .docs-body h2{ font-size: clamp(1.625rem, 1.4rem + 0.6vw, 1.875rem); font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; }
 .docs-body h2 + *{ margin-top: 14px; }
-.docs-body :is(section, [data-only]) > h3{ margin-top: 40px; }
+.docs-body :is(section, section > div[id]) > h3{ margin-top: 40px; }
 .docs-body h3{ font-size: 1.1875rem; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; }
 .docs-body h3 + *{ margin-top: 10px; }
 .docs-body p, .docs-body .steps{ color: var(--text-2); text-wrap: pretty; }
@@ -59,9 +40,8 @@
   display: inline-block; margin-inline-start: 8px; padding: 3px 9px; border-radius: 999px; vertical-align: 0.2em;
   font: 500 0.75rem/1.3 var(--sans); letter-spacing: 0; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2);
 }
-.callout{ padding: 14px 18px; border-radius: 12px; background: var(--bg-2); font-size: 0.9375rem; }
 
-/* The facts about one system, as label and value rows. */
+/* System requirements, as label and value rows. */
 .facts-list{ margin: 24px 0 0; border-top: 1px solid var(--line-2); }
 .facts-list div{ display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .facts-list dt{ color: var(--text-3); }

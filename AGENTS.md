@@ -2,8 +2,8 @@
 
 ## Architecture
 
-- Switcher behavior stays outside platform code. Win32 callbacks translate input into bounded application events — no rendering, enumeration, file I/O, logging, or blocking work inside them.
-- The library crate (`src/alttabio.rs`, `#![forbid(unsafe_code)]`) carries the platform-independent logic and tests; the bin-only modules declared in `src/main.rs` are the native adapters and keep only tests that need Win32.
+- Switcher behavior stays outside platform code. Win32 callbacks translate input into bounded application events. Keep rendering, enumeration, file I/O, logging, and blocking work out of callbacks.
+- The library crate (`src/alttabio.rs`, `#![forbid(unsafe_code)]`) carries the platform-independent logic and tests. The bin-only modules declared in `src/main.rs` are the native adapters and keep only tests that need Win32.
 
 ## Verification and lints
 

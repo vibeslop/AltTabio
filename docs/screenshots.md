@@ -14,9 +14,9 @@ The compact list with more windows. Both arrows are visible because there are wi
 
 ## Search
 
-Typing `firefox` narrows the list to three Firefox windows.
+Typing `alttabio` narrows the list to three windows with AltTabio in the title.
 
-![Search query firefox with three matching windows and a preview of the AltTabio repository](images/search-switcher.png)
+![Search results in File Explorer, Zed, and Paint, with a live preview of the Alt and Tab keys in Paint](images/search-switcher.png)
 
 ## Expanded rows
 

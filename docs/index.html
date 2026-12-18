@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AltTabio: free Alt+Tab and Cmd+Tab replacement</title>
-<meta name="description" content="AltTabio replaces Alt+Tab on Windows and Cmd+Tab on macOS with a window list, number-key shortcuts, and a preview. Free, open source, no telemetry." />
+<title>AltTabio: free Alt+Tab replacement for Windows</title>
+<meta name="description" content="AltTabio replaces Alt+Tab on Windows with a window list, number-key shortcuts, and a preview. Free, open source, no telemetry." />
 <meta name="application-name" content="AltTabio" />
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
 <meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)" />
@@ -17,33 +17,28 @@
 <link rel="sitemap" type="application/xml" href="https://vibeslop.github.io/AltTabio/sitemap.xml" />
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-<link rel="apple-touch-icon" href="alttabio-icon.png" />
+<link rel="icon" type="image/png" sizes="256x256" href="alttabio-icon.png" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="AltTabio" />
 <meta property="og:locale" content="en_US" />
-<meta property="og:title" content="AltTabio: free Alt+Tab and Cmd+Tab replacement" />
-<meta property="og:description" content="A window list, number-key shortcuts, and a preview. Replaces Alt+Tab on Windows and Cmd+Tab on macOS. Free and open source." />
+<meta property="og:title" content="AltTabio: free Alt+Tab replacement for Windows" />
+<meta property="og:description" content="A window list, number-key shortcuts, and a preview. Replaces Alt+Tab on Windows. Free and open source." />
 <meta property="og:url" content="https://vibeslop.github.io/AltTabio/" />
 <meta property="og:image" content="https://vibeslop.github.io/AltTabio/images/og-share.jpg" />
 <meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="AltTabio. Switch windows faster. A white Command key and an orange Tab key." />
+<meta property="og:image:alt" content="AltTabio. Switch windows faster. A white Alt key and an orange Tab key." />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="AltTabio: free Alt+Tab and Cmd+Tab replacement" />
-<meta name="twitter:description" content="A window list, number-key shortcuts, and a preview. Replaces Alt+Tab on Windows and Cmd+Tab on macOS." />
+<meta name="twitter:title" content="AltTabio: free Alt+Tab replacement for Windows" />
+<meta name="twitter:description" content="A window list, number-key shortcuts, and a preview. Replaces Alt+Tab on Windows." />
 <meta name="twitter:image" content="https://vibeslop.github.io/AltTabio/images/og-share.jpg" />
 <link rel="stylesheet" href="site.css" />
 <noscript>
   <style>
-    .home .seg, .home .demo-bar, .home .copy-btn, .home #theme-btn, .home .actions a[href="#demo"] { display: none; }
-    .home #install .say-mac { display: revert; visibility: visible; }
-    .home .install-label { display:none; }
-    .home .install-link .generic { display:inline; }
+    .home .demo-bar, .home .copy-btn, .home #theme-btn, .home .actions a[href="#demo"] { display: none; }
     .home .desk > :not(noscript) { display: none; }
-    .home .desk, .home #install .install-options { display: block; }
-    .home #install .cmd { display: flex; }
-    .home .instruction { margin-bottom: 24px; }
+    .home .desk { display: block; }
   </style>
 </noscript>
 <script>
@@ -55,11 +50,6 @@
       : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   } catch (e) {
     root.dataset.theme = "light";
-  }
-  var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-  root.dataset.demo = /win/i.test(platform) ? "windows" : "mac";
-  if (!/win/i.test(platform) && (!/mac/i.test(platform) || navigator.maxTouchPoints > 1)) {
-    root.dataset.mobile = "";
   }
 })();
 </script>
@@ -73,7 +63,7 @@
       "@id": "https://vibeslop.github.io/AltTabio/#website",
       "url": "https://vibeslop.github.io/AltTabio/",
       "name": "AltTabio",
-      "description": "Free, open-source Alt+Tab replacement for Windows and Cmd+Tab replacement for macOS.",
+      "description": "Free, open-source Alt+Tab replacement for Windows.",
       "inLanguage": "en",
       "publisher": {"@id": "https://vibeslop.github.io/AltTabio/#software"}
     },
@@ -81,12 +71,12 @@
       "@type": "WebPage",
       "@id": "https://vibeslop.github.io/AltTabio/#webpage",
       "url": "https://vibeslop.github.io/AltTabio/",
-      "name": "AltTabio: free Alt+Tab and Cmd+Tab replacement",
+      "name": "AltTabio: free Alt+Tab replacement for Windows",
       "isPartOf": {"@id": "https://vibeslop.github.io/AltTabio/#website"},
       "about": {"@id": "https://vibeslop.github.io/AltTabio/#software"},
       "primaryImageOfPage": {"@type": "ImageObject", "url": "https://vibeslop.github.io/AltTabio/images/og-share.jpg"},
       "inLanguage": "en",
-      "dateModified": "2026-12-11"
+      "dateModified": "2026-12-18"
     },
     {
       "@type": "SoftwareApplication",
@@ -96,12 +86,12 @@
       "url": "https://vibeslop.github.io/AltTabio/",
       "image": "https://vibeslop.github.io/AltTabio/alttabio-icon.png",
       "screenshot": "https://vibeslop.github.io/AltTabio/images/hero-switcher.png",
-      "description": "AltTabio is a free, open-source window switcher. On Windows it replaces Alt+Tab with a list of open windows, optional number labels, a live preview, and search as you type. On macOS it replaces Cmd+Tab and lists every window of each app, including minimized windows and windows on other desktops.",
+      "description": "AltTabio replaces Alt+Tab on Windows with a searchable list of open windows, optional number labels, and a live preview.",
       "applicationCategory": "UtilitiesApplication",
       "applicationSubCategory": "Window switcher",
-      "operatingSystem": "Windows 10, Windows 11, macOS 26",
+      "operatingSystem": "Windows 10, Windows 11",
       "softwareVersion": "1.4.1",
-      "softwareRequirements": "64-bit Windows 10 or 11, or macOS 26 or later",
+      "softwareRequirements": "64-bit Windows 10 or 11",
       "downloadUrl": "https://github.com/vibeslop/AltTabio/releases/latest",
       "installUrl": "https://vibeslop.github.io/AltTabio/#install",
       "codeRepository": "https://github.com/vibeslop/AltTabio",
@@ -110,14 +100,12 @@
       "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
       "featureList": [
         "Replaces Alt+Tab and optionally Win+Tab on Windows",
-        "Replaces Cmd+Tab and optionally Option+Tab on macOS",
-        "Lists every window of every app on macOS, including minimized, hidden, and other-desktop windows",
         "Live preview of the selected window",
         "Type to filter windows by title or app on Windows",
         "Number keys 1 to 9 switch to a window at once",
-        "Close, minimize, hide, quit, or force-quit from the switcher",
+        "Close, minimize, maximize, restore, or end a program from the switcher",
         "No ads, no account, no telemetry",
-        "Automatic updates from GitHub Releases on Windows and macOS"
+        "Automatic updates from GitHub Releases on Windows"
       ],
       "sameAs": ["https://github.com/vibeslop/AltTabio"]
     },
@@ -125,15 +113,14 @@
       "@type": "FAQPage",
       "@id": "https://vibeslop.github.io/AltTabio/#faq-schema",
       "mainEntity": [
-        {"@type": "Question", "name": "Can I keep using my usual shortcut?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Hold Alt on Windows or ⌘ on Mac and tap Tab to cycle. Let go of Alt or ⌘ to switch. In the browser demo, hold Space instead. Your computer handles the usual shortcut before the page can."}},
+        {"@type": "Question", "name": "Can I keep using my usual shortcut?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Hold Alt and tap Tab to cycle. Let go of Alt to switch. In the browser demo, hold Space instead. Your computer handles the usual shortcut before the page can."}},
         {"@type": "Question", "name": "Is AltTabio free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. There’s no subscription, account, or advertising. AltTabio is open source under the MIT license."}},
         {"@type": "Question", "name": "Does AltTabio collect my data?", "acceptedAnswer": {"@type": "Answer", "text": "No. Your window titles, previews, keystrokes, and settings stay on your computer. AltTabio doesn’t save previews or collect analytics. It contacts GitHub to check for and download updates. You can turn off automatic updates in Settings."}},
-        {"@type": "Question", "name": "Why use an install command?", "acceptedAnswer": {"@type": "Answer", "text": "One command downloads the latest release from GitHub, verifies its signature, installs AltTabio, and opens it. If verification fails, installation stops. Prefer to check the download yourself? Follow the manual steps for macOS or Windows."}},
-        {"@type": "Question", "name": "What permissions does AltTabio need on Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Accessibility lets AltTabio respond to ⌘Tab and bring windows forward, minimize them, or close them. Screen Recording is optional. It lets AltTabio show live previews. If you decline, you can still switch windows using the list. Review Mac permissions."}},
+        {"@type": "Question", "name": "Why use an install command?", "acceptedAnswer": {"@type": "Answer", "text": "One command downloads the latest release from GitHub, verifies its signature, installs AltTabio, and opens it. If verification fails, installation stops. Prefer to check the download yourself? Follow the manual install steps."}},
         {"@type": "Question", "name": "Why does Windows ask for administrator access?", "acceptedAnswer": {"@type": "Answer", "text": "AltTabio uses administrator access to handle Alt+Tab before Windows does and to close an unresponsive app when you ask it to. Read about the Windows prompt."}},
-        {"@type": "Question", "name": "How do updates work?", "acceptedAnswer": {"@type": "Answer", "text": "By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again. To check manually, choose Check for Updates from the AltTabio icon in the Mac menu bar or Windows system tray."}},
-        {"@type": "Question", "name": "How do I get the built-in switcher back?", "acceptedAnswer": {"@type": "Answer", "text": "On Mac, choose Quit AltTabio from the menu bar. On Windows, right-click the tray icon and choose Exit. Your usual switcher returns immediately. You can also turn off individual shortcuts in Settings and leave AltTabio running."}},
-        {"@type": "Question", "name": "How do I uninstall AltTabio?", "acceptedAnswer": {"@type": "Answer", "text": "Turn off launching at login or sign-in, then quit AltTabio. On Mac, delete AltTabio from Applications. The Mac uninstall guide includes a command to remove saved settings and permissions. On Windows, delete the installation folder. It contains your settings too."}}
+        {"@type": "Question", "name": "How do updates work?", "acceptedAnswer": {"@type": "Answer", "text": "By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again. To check manually, choose Check for Updates from the AltTabio icon in the Windows system tray."}},
+        {"@type": "Question", "name": "How do I get the built-in switcher back?", "acceptedAnswer": {"@type": "Answer", "text": "Right-click the tray icon and choose Exit. Your usual switcher returns immediately. You can also turn off individual shortcuts in Settings and leave AltTabio running."}},
+        {"@type": "Question", "name": "How do I uninstall AltTabio?", "acceptedAnswer": {"@type": "Answer", "text": "Turn off Start at sign-in if enabled, then choose Exit from the tray icon. Delete the installation folder. It contains your settings too."}}
       ]
     }
   ]
@@ -176,11 +163,8 @@
   <section class="intro wrap" aria-labelledby="hero-title">
     <a class="shortcut" href="#demo" aria-label="Try the window switcher">
       <span class="cap modifier" aria-hidden="true">
-        <img src="images/cmd.webp" width="896" height="715" alt="" fetchpriority="high" />
-        <svg class="say-mac" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="8">
-          <path d="M32 32V20a12 12 0 1 0-12 12h60a12 12 0 1 0-12-12v60a12 12 0 1 0 12-12H20a12 12 0 1 0 12 12Z"/>
-        </svg>
-        <span class="say-win">Alt</span>
+        <img src="images/alt.webp" width="896" height="715" alt="" fetchpriority="high" />
+        <span>Alt</span>
       </span>
       <span class="cap tab" aria-hidden="true">
         <img src="images/tab.webp" width="1172" height="715" alt="" fetchpriority="high" />
@@ -194,81 +178,53 @@
     <div class="actions">
       <a class="install-link" href="#install">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
-        <span class="install-label">
-          <span class="say-mac">Install for macOS</span>
-          <span class="say-win">Install for Windows</span>
-        </span>
-        <span class="generic">Get AltTabio</span>
+        Install for Windows
       </a>
       <a href="#demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 7.8v8.4l6.6-4.2Z" fill="currentColor"/></svg>Try it</a>
     </div>
-    <small>Free and open source <span>·</span> macOS &amp; Windows</small>
+    <small>Free and open source <span>·</span> Windows 10 &amp; 11 (64-bit)</small>
   </section>
 
   <section class="demo wrap" id="demo" aria-labelledby="features">
     <h2 id="features">Try the switcher</h2>
     <div class="demo-bar">
-      <div class="seg" role="group" aria-label="Show the switcher for">
-        <button type="button" data-os-pick="mac" aria-pressed="true">macOS</button>
-        <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
-      </div>
       <div class="demo-keys" id="demo-keys">
         <span class="on-keys">
           <span>Hold <kbd data-key=" ">Space</kbd> and tap <kbd data-key="Tab">Tab</kbd></span>
-          <span class="key-detail"><span class="say-mac"><kbd>↑</kbd> <kbd>↓</kbd> Windows</span><span class="say-win">Type to search</span></span>
+          <span class="key-detail">Type to search</span>
           <span><kbd data-key="Enter">Enter</kbd> Switch</span>
           <span><kbd data-key="Escape">Esc</kbd> Exit</span>
         </span>
         <span class="on-touch">Tap a window</span>
       </div>
     </div>
-    <div class="desk" data-mode="mac">
+    <div class="desk">
       <div class="desk-front" aria-hidden="true"></div>
-      <div class="os-top" aria-hidden="true"></div>
       <div class="sw" tabindex="0" role="group" aria-roledescription="switcher demo" aria-label="Try the switcher" aria-describedby="demo-keys"></div>
-      <div class="os-bottom" aria-hidden="true"></div>
+      <div class="taskbar-host" aria-hidden="true"></div>
       <button class="reopen" type="button" hidden>Show the switcher again</button>
-      <noscript><img class="desk-fallback" src="images/windows-zed.png" width="1600" height="847" alt="AltTabio on Windows 11: four numbered windows beside a live preview of its source in Zed." /></noscript>
+      <noscript><img class="desk-fallback" src="images/windows-zed.png" width="1200" height="645" alt="AltTabio on Windows 11 shows six numbered windows beside a live preview of its source in Zed." /></noscript>
     </div>
     <p class="sr-only" aria-live="polite" id="demo-status"></p>
-    <a class="guide say-mac" href="docs/#shortcuts-mac">All keyboard shortcuts →</a>
-    <a class="guide say-win" href="docs/#shortcuts-windows">All keyboard shortcuts →</a>
+    <a class="guide" href="docs/#shortcuts-windows">All keyboard shortcuts →</a>
   </section>
 
   <section id="install" aria-labelledby="install-title">
     <div class="wrap">
-      <h2 id="install-title">Install AltTabio</h2>
-      <div class="seg" role="group" aria-label="Install on">
-        <button type="button" data-os-pick="mac" aria-pressed="true">macOS</button>
-        <button type="button" data-os-pick="windows" aria-pressed="false">Windows</button>
+      <h2 id="install-title">Install AltTabio for Windows</h2>
+      <div class="cmd install-cmd">
+        <span class="p" aria-hidden="true">&gt;</span>
+        <code id="install-cmd-win">irm https://vibeslop.github.io/<wbr>AltTabio/install.ps1 | iex</code>
+        <button class="icon-btn copy-btn" type="button" data-copy="install-cmd-win" aria-label="Copy the install command">
+          <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
+          <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
+          <span aria-hidden="true">Copy</span>
+        </button>
+        <span class="sr-only copy-status" aria-live="polite"></span>
       </div>
-      <div class="install-options">
-        <div class="cmd install-cmd say-mac">
-          <span class="p" aria-hidden="true">$</span>
-          <code id="install-cmd">curl -fsSL https://vibeslop.github.io/AltTabio/install.sh | sh</code>
-          <button class="icon-btn copy-btn" type="button" data-copy="install-cmd" aria-label="Copy the install command">
-            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-            <span aria-hidden="true">Copy</span>
-          </button>
-          <span class="sr-only copy-status" aria-live="polite"></span>
-        </div>
-        <p class="instruction say-mac">On macOS 26 or later, paste this command into Terminal and press Return.</p>
-        <div class="cmd install-cmd say-win">
-          <span class="p" aria-hidden="true">&gt;</span>
-          <code id="install-cmd-win">irm https://vibeslop.github.io/AltTabio/install.ps1 | iex</code>
-          <button class="icon-btn copy-btn" type="button" data-copy="install-cmd-win" aria-label="Copy the install command">
-            <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>
-            <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>
-            <span aria-hidden="true">Copy</span>
-          </button>
-          <span class="sr-only copy-status" aria-live="polite"></span>
-        </div>
-        <p class="instruction say-win">On 64-bit Windows 10 or 11, paste this command into PowerShell and press Enter.</p>
-      </div>
+      <p class="instruction">On 64-bit Windows 10 or 11, paste this command into PowerShell and press Enter.</p>
       <p class="guide"><a href="#faq-terminal">Why a command?</a>
-        <a class="say-mac" href="docs/#manual-mac">Manual install</a>
-        <a class="say-win" href="docs/#download-windows">Manual install</a>
+        <a href="docs/#download-windows">Manual install</a>
       </p>
     </div>
   </section>
@@ -287,7 +243,7 @@
         <details id="faq-shortcuts">
           <summary>Can I keep using my usual shortcut?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
-            <p>Yes. Hold <kbd>Alt</kbd> on Windows or <kbd>⌘</kbd> on Mac and tap <kbd>Tab</kbd> to cycle. Let go of Alt or ⌘ to switch.</p>
+            <p>Yes. Hold <kbd>Alt</kbd> and tap <kbd>Tab</kbd> to cycle. Let go of Alt to switch.</p>
             <p>In the <a href="#demo">browser demo</a>, hold <kbd>Space</kbd> instead. Your computer handles the usual shortcut before the page can.</p>
           </div>
         </details>
@@ -308,14 +264,7 @@
           <summary>Why use an install command?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
             <p>One command downloads the latest release from GitHub, verifies its signature, installs AltTabio, and opens it. If verification fails, installation stops.</p>
-            <p>Prefer to check the download yourself? Follow the manual steps for <a href="docs/#manual-mac">macOS</a> or <a href="docs/#download-windows">Windows</a>.</p>
-          </div>
-        </details>
-        <details id="faq-mac">
-          <summary>What permissions does AltTabio need on Mac?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="ans">
-            <p><strong>Accessibility</strong> lets AltTabio respond to ⌘Tab and bring windows forward, minimize them, or close them.</p>
-            <p><strong>Screen Recording</strong> is optional. It lets AltTabio show live previews. If you decline, you can still switch windows using the list. <a href="docs/#permissions-mac">Review Mac permissions</a>.</p>
+            <p>Prefer to check the download yourself? Follow the <a href="docs/#download-windows">manual install steps</a>.</p>
           </div>
         </details>
         <details id="faq-windows">
@@ -328,22 +277,21 @@
           <summary>How do updates work?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
             <p>By default, AltTabio checks for updates daily and restarts when your computer is idle. You don’t need to run the installer again.</p>
-            <p>To check manually, choose <strong>Check for Updates</strong> from the AltTabio icon in the Mac menu bar or Windows system tray.</p>
+            <p>To check manually, choose <strong>Check for Updates</strong> from the AltTabio icon in the Windows system tray.</p>
           </div>
         </details>
         <details id="faq-restore">
           <summary>How do I get the built-in switcher back?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
-            <p>On <strong>Mac</strong>, choose <strong>Quit AltTabio</strong> from the menu bar. On <strong>Windows</strong>, right-click the tray icon and choose <strong>Exit</strong>. Your usual switcher returns immediately.</p>
+            <p>Right-click the tray icon and choose <strong>Exit</strong>. Your usual switcher returns immediately.</p>
             <p>You can also turn off individual shortcuts in Settings and leave AltTabio running.</p>
           </div>
         </details>
         <details id="faq-uninstall">
           <summary>How do I uninstall AltTabio?<span class="plus" aria-hidden="true"></span></summary>
           <div class="ans">
-            <p>Turn off launching at login or sign-in, then quit AltTabio.</p>
-            <p>On <strong>Mac</strong>, delete AltTabio from Applications. The <a href="docs/#uninstall-mac">Mac uninstall guide</a> includes a command to remove saved settings and permissions.</p>
-            <p>On <strong>Windows</strong>, delete the <a href="docs/#uninstall-windows">installation folder</a>. It contains your settings too.</p>
+            <p>Turn off <strong>Start at sign-in</strong> if enabled, then choose <strong>Exit</strong> from the tray icon.</p>
+            <p>Delete the <a href="docs/#uninstall-windows">installation folder</a>. It contains your settings too.</p>
           </div>
         </details>
       </div>
@@ -359,7 +307,7 @@
         <svg class="mark" viewBox="0 0 25 16" aria-hidden="true"><use href="#mark"/></svg>
         <span>AltTabio</span>
       </a>
-      <p class="colophon">Independent, and not affiliated with Microsoft, Apple, or Alt+Tab Terminator. Windows and macOS are trademarks of their owners. This site has no trackers.</p>
+      <p class="colophon">Independent, and not affiliated with Microsoft or Alt+Tab Terminator. Windows is a trademark of Microsoft Corporation. This site has no trackers.</p>
     </div>
     <nav aria-labelledby="foot-product">
       <h2 id="foot-product">Product</h2>
