@@ -108,6 +108,7 @@ impl App {
         self.stop_shell_dismissal();
         self.stop_task_refresh();
         self.session.hide();
+        self.edges.hide();
         if let Some(preview) = &mut self.preview {
             preview.clear();
         }
@@ -160,6 +161,16 @@ impl App {
             self.close_button.visual_state(selected_target),
         ) {
             eprintln!("Could not render the overlay: {error}");
+        }
+        if self.is_visible()
+            && let Err(error) = self.edges.sync(
+                self.hwnd,
+                self.preview.as_ref().and_then(DwmPreview::frame),
+                self.resolved_theme,
+                self.settings.appearance.visible_borders,
+            )
+        {
+            eprintln!("Could not render the switcher edges: {error}");
         }
         if begin_failed {
             return;

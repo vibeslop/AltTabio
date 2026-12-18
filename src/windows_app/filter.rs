@@ -49,6 +49,10 @@ impl App {
         if !self.session.filter_visible() || self.dialog_state().blocks_switcher() {
             return;
         }
+        if action == FilterPointerAction::HoverClear {
+            self.sync_filter_popup();
+            return;
+        }
         if action == FilterPointerAction::SelectAll {
             let _effect = self
                 .session

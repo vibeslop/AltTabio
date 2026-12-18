@@ -1,14 +1,14 @@
 use super::App;
 use crate::native_theme::{current_windows_build, resolve_current_theme};
 use alttabio::overlay_window::{
-    DarkModeAttribute, compositor_border_color, dark_mode_attribute,
-    is_unsupported_dwm_attribute_hresult, supports_window_frame_attributes,
+    DarkModeAttribute, dark_mode_attribute, is_unsupported_dwm_attribute_hresult,
+    supports_window_frame_attributes,
 };
 use alttabio::theme::ResolvedTheme;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DWMWINDOWATTRIBUTE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::core::Result;
 
@@ -23,34 +23,40 @@ impl App {
                 tray.set_theme(resolved_theme);
             }
         }
-        apply_window_appearance(
-            self.hwnd,
-            self.settings.appearance.visible_borders,
-            resolved_theme,
-        )?;
+        apply_window_appearance(self.hwnd, resolved_theme)?;
         Ok(changed)
     }
 }
 
-pub(super) fn apply_window_appearance(
-    hwnd: HWND,
-    visible_borders: bool,
-    theme: ResolvedTheme,
-) -> Result<()> {
-    let margins = windows::Win32::UI::Controls::MARGINS {
-        cyTopHeight: 1,
+pub(super) fn apply_window_appearance(hwnd: HWND, theme: ResolvedTheme) -> Result<()> {
+    enable_frame_alpha(hwnd)?;
+    apply_window_appearance_with(current_windows_build().ok(), theme, |attribute, value| {
+        set_u32_attribute(hwnd, attribute, value)
+    })
+}
+
+fn enable_frame_alpha(hwnd: HWND) -> Result<()> {
+    use windows::Win32::Graphics::Dwm::{
+        DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow,
+    };
+    use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
+    // SAFETY: this empty region enables per-pixel frame alpha with no desktop blur.
+    let region = unsafe { CreateRectRgn(0, 0, 0, 0) };
+    if region.is_invalid() {
+        return Err(windows::core::Error::from_thread());
+    }
+    let options = DWM_BLURBEHIND {
+        dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+        fEnable: true.into(),
+        hRgnBlur: region,
         ..Default::default()
     };
-    // SAFETY: the live top-level overlay owns its frame and the margins outlive the call.
-    if let Err(error) = unsafe { DwmExtendFrameIntoClientArea(hwnd, &raw const margins) } {
-        eprintln!("Could not enable the switcher shadow: {error}");
+    // SAFETY: DWM copies the region during the call. Release it once even on failure.
+    unsafe {
+        let result = DwmEnableBlurBehindWindow(hwnd, &raw const options);
+        let _deleted = DeleteObject(region.into());
+        result
     }
-    apply_window_appearance_with(
-        current_windows_build().ok(),
-        visible_borders,
-        theme,
-        |attribute, value| set_u32_attribute(hwnd, attribute, value),
-    )
 }
 
 fn set_u32_attribute(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, value: u32) -> Result<()> {
@@ -75,14 +81,13 @@ fn ignore_unsupported_attribute(result: Result<()>) -> Result<()> {
 
 fn apply_window_appearance_with(
     windows_build: Option<u32>,
-    visible_borders: bool,
     theme: ResolvedTheme,
     mut set_attribute: impl FnMut(DWMWINDOWATTRIBUTE, u32) -> Result<()>,
 ) -> Result<()> {
     if supports_window_frame_attributes(windows_build) {
         ignore_unsupported_attribute(set_attribute(
             DWMWA_WINDOW_CORNER_PREFERENCE,
-            DWMWCP_ROUND.0.cast_unsigned(),
+            DWMWCP_DONOTROUND.0.cast_unsigned(),
         ))?;
     }
     if let Some(dark_attribute) = dark_mode_attribute(windows_build) {
@@ -106,8 +111,7 @@ fn apply_window_appearance_with(
         }
     }
     if supports_window_frame_attributes(windows_build) {
-        let border_color =
-            compositor_border_color(visible_borders, theme).unwrap_or(DWMWA_COLOR_NONE);
+        let border_color = DWMWA_COLOR_NONE;
         ignore_unsupported_attribute(set_attribute(DWMWA_BORDER_COLOR, border_color))?;
     }
     Ok(())
@@ -124,7 +128,7 @@ mod tests {
     fn windows_10_20h1_updates_dark_mode_without_calling_windows_11_attributes() {
         let mut calls = Vec::new();
         let result =
-            apply_window_appearance_with(Some(19_045), true, ResolvedTheme::Dark, |attr, value| {
+            apply_window_appearance_with(Some(19_045), ResolvedTheme::Dark, |attr, value| {
                 calls.push((attr, value));
                 Ok(())
             });
@@ -136,7 +140,7 @@ mod tests {
     fn windows_10_1903_uses_legacy_dark_mode_attribute_only() {
         let mut calls = Vec::new();
         let result =
-            apply_window_appearance_with(Some(18_362), true, ResolvedTheme::Dark, |attr, value| {
+            apply_window_appearance_with(Some(18_362), ResolvedTheme::Dark, |attr, value| {
                 calls.push((attr, value));
                 Ok(())
             });
@@ -145,24 +149,20 @@ mod tests {
     }
 
     #[test]
-    fn windows_11_applies_corners_dark_mode_and_border_color() {
+    fn windows_11_leaves_the_frame_to_the_renderer() {
         let mut calls = Vec::new();
-        let result = apply_window_appearance_with(
-            Some(22_631),
-            false,
-            ResolvedTheme::Light,
-            |attr, value| {
+        let result =
+            apply_window_appearance_with(Some(22_631), ResolvedTheme::Light, |attr, value| {
                 calls.push((attr, value));
                 Ok(())
-            },
-        );
+            });
         assert_eq!(result, Ok(()));
         assert_eq!(
             calls,
             vec![
                 (
                     DWMWA_WINDOW_CORNER_PREFERENCE,
-                    DWMWCP_ROUND.0.cast_unsigned()
+                    DWMWCP_DONOTROUND.0.cast_unsigned()
                 ),
                 (DWMWA_USE_IMMERSIVE_DARK_MODE, 0),
                 (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
@@ -173,42 +173,37 @@ mod tests {
     #[test]
     fn invalid_arg_on_unsupported_attributes_does_not_fail_theme_update_or_skip_fallback() {
         let mut calls = Vec::new();
-        let result =
-            apply_window_appearance_with(None, true, ResolvedTheme::Dark, |attr, value| {
-                calls.push((attr, value));
-                if attr == DWMWA_WINDOW_CORNER_PREFERENCE
-                    || attr == DWMWA_USE_IMMERSIVE_DARK_MODE
-                    || attr == DWMWA_BORDER_COLOR
-                {
-                    Err(Error::from_hresult(E_INVALIDARG))
-                } else {
-                    Ok(())
-                }
-            });
+        let result = apply_window_appearance_with(None, ResolvedTheme::Dark, |attr, value| {
+            calls.push((attr, value));
+            if attr == DWMWA_WINDOW_CORNER_PREFERENCE
+                || attr == DWMWA_USE_IMMERSIVE_DARK_MODE
+                || attr == DWMWA_BORDER_COLOR
+            {
+                Err(Error::from_hresult(E_INVALIDARG))
+            } else {
+                Ok(())
+            }
+        });
         assert_eq!(result, Ok(()));
         assert_eq!(
             calls,
             vec![
                 (
                     DWMWA_WINDOW_CORNER_PREFERENCE,
-                    DWMWCP_ROUND.0.cast_unsigned()
+                    DWMWCP_DONOTROUND.0.cast_unsigned()
                 ),
                 (DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
                 (DWMWINDOWATTRIBUTE(19), 1),
-                (
-                    DWMWA_BORDER_COLOR,
-                    compositor_border_color(true, ResolvedTheme::Dark).unwrap_or(DWMWA_COLOR_NONE)
-                ),
+                (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
             ]
         );
     }
 
     #[test]
     fn genuine_dwm_errors_such_as_invalid_handle_still_propagate() {
-        let result =
-            apply_window_appearance_with(Some(19_045), false, ResolvedTheme::Dark, |_, _| {
-                Err(Error::from_hresult(E_HANDLE))
-            });
+        let result = apply_window_appearance_with(Some(19_045), ResolvedTheme::Dark, |_, _| {
+            Err(Error::from_hresult(E_HANDLE))
+        });
         assert_eq!(result, Err(Error::from_hresult(E_HANDLE)));
     }
 }

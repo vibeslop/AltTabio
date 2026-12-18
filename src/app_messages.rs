@@ -27,6 +27,7 @@ pub(crate) enum FilterPointerAction {
     PlaceCaret = 0,
     ExtendSelection = 1,
     SelectAll = 2,
+    HoverClear = 3,
 }
 
 impl FilterPointerAction {
@@ -35,6 +36,7 @@ impl FilterPointerAction {
             0 => Some(Self::PlaceCaret),
             1 => Some(Self::ExtendSelection),
             2 => Some(Self::SelectAll),
+            3 => Some(Self::HoverClear),
             _ => None,
         }
     }

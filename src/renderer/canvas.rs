@@ -1,4 +1,6 @@
-use super::{PreviewFrame, RenderOptions, RenderResources, TextFormats};
+use super::{
+    PANEL_RADIUS, PREVIEW_RADIUS, PreviewFrame, RenderOptions, RenderResources, TextFormats,
+};
 use alttabio::close_button::CloseButtonVisualState;
 use alttabio::filter_feedback::{hint_width, match_range};
 use alttabio::localization::tr;
@@ -54,9 +56,19 @@ impl Canvas<'_> {
         unsafe {
             // SAFETY: the target is valid on this UI thread and the color outlives the call.
             target.BeginDraw();
-            target.Clear(Some(&raw const self.resources.background_color));
+            target.Clear(None);
         }
-        if self.options.visible_borders && !self.resources.compositor_border {
+        self.fill(
+            LogicalRect {
+                left: 0.,
+                top: 0.,
+                right: size.width,
+                bottom: size.height,
+            },
+            self.frame_radius(PANEL_RADIUS),
+            &self.resources.background,
+        );
+        if self.options.visible_borders {
             self.draw_window_border(size);
         }
         if let Some(frame) = preview_frame {
@@ -124,28 +136,8 @@ impl Canvas<'_> {
         let x = self.layout.outer_padding + self.layout.icon_slot_width / 2.0 - 1.5;
         let r = self.resources;
         let idle = switcher.filter().is_empty();
-        let brush = if idle {
-            &r.secondary_brush
-        } else {
-            &r.accent_brush
-        };
-        let lens = D2D1_ELLIPSE {
-            point: Vector2::new(x, 30.5),
-            radiusX: 6.0,
-            radiusY: 6.0,
-        };
-        // SAFETY: the ellipse and brush are live throughout this drawing pass.
-        unsafe {
-            r.target.DrawEllipse(&raw const lens, brush, 1.6, None);
-            r.target.DrawLine(
-                Vector2::new(x + 4.5, 35.0),
-                Vector2::new(x + 9.0, 39.5),
-                brush,
-                1.6,
-                None,
-            );
-        }
         if idle {
+            draw_search_glyph(&r.target, &r.secondary_brush, x, 30.5);
             self.draw_text(
                 encode(buffer, tr("Type to search")),
                 &self.text.search,
@@ -172,13 +164,20 @@ impl Canvas<'_> {
         }
     }
 
+    fn frame_radius(&self, radius: f32) -> f32 {
+        radius * f32::from(self.resources.metrics.dpi) / f32::from(self.layout.dpi)
+    }
+
     fn draw_window_border(&self, size: D2D_SIZE_F) {
         let frame = window_frame_geometry(size.width, size.height, self.scale);
-        let rect = d2d_rect(frame.rect);
+        let rect = rounded_rect(
+            frame.rect,
+            self.frame_radius(PANEL_RADIUS) - 0.5 / self.scale,
+        );
         unsafe {
             // SAFETY: the target and brush are valid on this UI thread and `rect` outlives the
             // call.
-            self.resources.target.DrawRectangle(
+            self.resources.target.DrawRoundedRectangle(
                 &raw const rect,
                 &self.resources.window_border_brush,
                 frame.stroke_width,
@@ -199,8 +198,8 @@ impl Canvas<'_> {
                 right: frame.rect.right as f32 / frame.scale - 0.5 / frame.scale,
                 bottom: frame.rect.bottom as f32 / frame.scale - 0.5 / frame.scale,
             },
-            radiusX: 2.0,
-            radiusY: 2.0,
+            radiusX: self.frame_radius(PREVIEW_RADIUS) - 0.5 / frame.scale,
+            radiusY: self.frame_radius(PREVIEW_RADIUS) - 0.5 / frame.scale,
         };
         let target = &self.resources.target;
         unsafe {
@@ -253,7 +252,11 @@ impl Canvas<'_> {
             self.draw_text(
                 encode_number(utf16, visible_position),
                 &self.text.number,
-                key,
+                LogicalRect {
+                    top: key.top + self.text.number_offset,
+                    bottom: key.bottom + self.text.number_offset,
+                    ..key
+                },
                 if selected { title_brush } else { detail_brush },
             );
         }
@@ -431,6 +434,30 @@ const fn rounded_rect(rect: LogicalRect, radius: f32) -> D2D1_ROUNDED_RECT {
         rect: d2d_rect(rect),
         radiusX: radius,
         radiusY: radius,
+    }
+}
+
+pub(crate) fn draw_search_glyph(
+    target: &windows::Win32::Graphics::Direct2D::ID2D1RenderTarget,
+    brush: &ID2D1SolidColorBrush,
+    x: f32,
+    y: f32,
+) {
+    let lens = D2D1_ELLIPSE {
+        point: Vector2::new(x, y),
+        radiusX: 6.0,
+        radiusY: 6.0,
+    };
+    // SAFETY: the ellipse and brush are live throughout this drawing pass.
+    unsafe {
+        target.DrawEllipse(&raw const lens, brush, 1.6, None);
+        target.DrawLine(
+            Vector2::new(x + 4.5, y + 4.5),
+            Vector2::new(x + 9.0, y + 9.0),
+            brush,
+            1.6,
+            None,
+        );
     }
 }
 

@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DestroyWindow, DispatchMessageW,
     GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MB_ICONERROR, MB_OK,
     MSG, MessageBoxW, PostMessageW, RegisterClassExW, TranslateMessage, WNDCLASSEXW,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_THICKFRAME,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result, w};
 use wndproc::window_proc;
@@ -71,7 +71,6 @@ pub fn run(
 
     let instance = module_instance()?;
     register_window_class(instance)?;
-    let visible_borders = settings.appearance.visible_borders;
     let app = App::new(preview_mode, dwm_preview, settings, settings_store)?;
     let resolved_theme = app.resolved_theme;
     let host = Box::new(AppHost::new(app));
@@ -83,7 +82,7 @@ pub fn run(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             WINDOW_CLASS,
             WINDOW_TITLE,
-            WS_POPUP | WS_THICKFRAME,
+            WS_POPUP,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             900,
@@ -105,7 +104,7 @@ pub fn run(
             return Err(error);
         }
     };
-    if let Err(error) = apply_window_appearance(hwnd, visible_borders, resolved_theme) {
+    if let Err(error) = apply_window_appearance(hwnd, resolved_theme) {
         eprintln!("Could not apply the overlay window appearance: {error}");
     }
 
@@ -199,6 +198,7 @@ struct App {
     cursor_read_failures: FailureRun,
     resolved_theme: ResolvedTheme,
     preview: Option<DwmPreview>,
+    edges: crate::renderer::Edges,
     hooks: Option<HookThread>,
     tray: Option<TrayIcon>,
     hover_selection: HoverSelection,
@@ -255,6 +255,7 @@ impl App {
             cursor_read_failures: FailureRun::default(),
             resolved_theme,
             preview: None,
+            edges: crate::renderer::Edges::default(),
             hooks: None,
             tray: None,
             hover_selection: HoverSelection::default(),

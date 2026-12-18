@@ -182,3 +182,23 @@ fn assert_complete_frame(
     );
     Ok(())
 }
+
+#[test]
+fn shortcut_ink_is_centered_in_both_list_styles() -> Result<()> {
+    let _apartment = crate::win32::ComApartment::initialize()?;
+    let renderer = Renderer::new(ResolvedTheme::Dark)?;
+    for style in [&renderer.roomy_text, &renderer.compact_text] {
+        for digit in "123456789".encode_utf16() {
+            // SAFETY: the renderer owns the factory and both formats throughout measurement.
+            let ink = unsafe {
+                renderer
+                    .write_factory
+                    .CreateTextLayout(&[digit], &style.number, 20.0, 20.0)?
+                    .GetOverhangMetrics()?
+            };
+            let bias = style.number_offset + (ink.bottom - ink.top) * 0.5;
+            assert!(bias.abs() <= 0.5, "digit {digit} center offset {bias}");
+        }
+    }
+    Ok(())
+}

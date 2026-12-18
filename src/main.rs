@@ -16,6 +16,8 @@ mod filter_popup;
 #[cfg(windows)]
 mod hook;
 #[cfg(windows)]
+mod layered_surface;
+#[cfg(windows)]
 mod native_drawing;
 #[cfg(windows)]
 mod native_theme;

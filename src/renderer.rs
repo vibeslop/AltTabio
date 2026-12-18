@@ -1,4 +1,8 @@
 mod canvas;
+mod edges;
+pub(crate) use edges::Edges;
+const PANEL_RADIUS: f32 = 16.0;
+const PREVIEW_RADIUS: f32 = 8.0;
 mod icons;
 
 #[cfg(test)]
@@ -12,6 +16,7 @@ use alttabio::settings::Settings;
 use alttabio::switcher::Switcher;
 use alttabio::theme::{ResolvedTheme, Rgb8};
 use canvas::Canvas;
+pub(crate) use canvas::draw_search_glyph;
 use icons::{IconBitmaps, IconPassFailure};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_COLOR_F};
@@ -53,13 +58,13 @@ struct TextFormats {
     hint: IDWriteTextFormat,
     detail: IDWriteTextFormat,
     number: IDWriteTextFormat,
+    number_offset: f32,
 }
 
 struct RenderResources {
     target: ID2D1HwndRenderTarget,
     metrics: RenderTargetMetrics,
-    background_color: D2D1_COLOR_F,
-    compositor_border: bool,
+    background: ID2D1SolidColorBrush,
     window_border_brush: ID2D1SolidColorBrush,
     preview_background_brush: ID2D1SolidColorBrush,
     preview_border_brush: ID2D1SolidColorBrush,
@@ -315,6 +320,11 @@ impl Renderer {
         let dpi = f32::from(metrics.dpi);
         let render_properties = D2D1_RENDER_TARGET_PROPERTIES {
             r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            pixelFormat: windows::Win32::Graphics::Direct2D::Common::D2D1_PIXEL_FORMAT {
+                format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode:
+                    windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
             dpiX: dpi,
             dpiY: dpi,
             ..D2D1_RENDER_TARGET_PROPERTIES::default()
@@ -334,10 +344,7 @@ impl Renderer {
 
         Ok(RenderResources {
             metrics,
-            background_color: color_from_rgb8(palette.background),
-            compositor_border: alttabio::overlay_window::supports_window_frame_attributes(
-                crate::native_theme::current_windows_build().ok(),
-            ),
+            background: create_brush(&target, color_from_rgb8(palette.background))?,
             window_border_brush: create_brush(&target, color_from_rgb8(palette.window_border))?,
             preview_background_brush: create_brush(&target, windows_desktop_color())?,
             preview_border_brush: create_brush(&target, color_from_rgb8(palette.preview_border))?,
@@ -366,6 +373,21 @@ fn create_text_formats(
     detail_size: f32,
     number_size: f32,
 ) -> Result<TextFormats> {
+    let number = create_text_format(
+        factory,
+        number_size,
+        DWRITE_TEXT_ALIGNMENT_CENTER,
+        DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    )?;
+    let digits = "123456789".encode_utf16().collect::<Vec<_>>();
+    // SAFETY: the format and UTF-16 run live through this measurement. One ink center for all
+    // nine shortcuts keeps their baselines consistent, independent of the font's descenders.
+    let ink = unsafe {
+        factory
+            .CreateTextLayout(&digits, &number, 160.0, 20.0)?
+            .GetOverhangMetrics()?
+    };
+    let number_offset = (ink.top - ink.bottom) * 0.5;
     Ok(TextFormats {
         title: create_text_format(
             factory,
@@ -397,12 +419,8 @@ fn create_text_formats(
             DWRITE_TEXT_ALIGNMENT_LEADING,
             DWRITE_FONT_WEIGHT_NORMAL,
         )?,
-        number: create_text_format(
-            factory,
-            number_size,
-            DWRITE_TEXT_ALIGNMENT_CENTER,
-            DWRITE_FONT_WEIGHT_SEMI_BOLD,
-        )?,
+        number,
+        number_offset,
     })
 }
 

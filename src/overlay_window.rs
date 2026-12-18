@@ -1,7 +1,6 @@
-//! Where the overlay window sits on its monitor and the border the compositor draws around it.
+//! Where the overlay window sits on its monitor and how it takes focus.
 
 use crate::dialog_layout::{Rect, Size};
-use crate::theme::{ResolvedTheme, Rgb8};
 
 /// Foreground ownership for one opening. Failed activation is not a loss of owned focus.
 #[derive(Debug, Default)]
@@ -36,16 +35,6 @@ pub fn overlay_bounds(work_area: Rect, dpi: u32, preview: bool) -> Rect {
     );
     let origin = work_area.centered(size);
     Rect::new(origin.x, origin.y, size.width, size.height)
-}
-
-/// The overlay's border as a `COLORREF`, or `None` when the compositor should draw no border.
-#[must_use]
-pub const fn compositor_border_color(visible_borders: bool, theme: ResolvedTheme) -> Option<u32> {
-    if visible_borders {
-        Some(colorref(theme.palette().window_border))
-    } else {
-        None
-    }
 }
 
 /// DWM dark-mode attribute supported by the running Windows build.
@@ -94,10 +83,6 @@ pub const fn supports_window_frame_attributes(windows_build: Option<u32>) -> boo
 #[must_use]
 pub const fn is_unsupported_dwm_attribute_hresult(hresult: i32) -> bool {
     hresult == E_INVALIDARG_HRESULT
-}
-
-const fn colorref(color: Rgb8) -> u32 {
-    color.red as u32 | ((color.green as u32) << 8) | ((color.blue as u32) << 16)
 }
 
 #[cfg(test)]
@@ -154,24 +139,6 @@ mod tests {
         assert!(focus.observe(false));
         focus.reset();
         assert!(!focus.observe(false));
-    }
-
-    #[test]
-    fn compositor_border_tracks_the_visible_borders_setting() {
-        assert_eq!(
-            compositor_border_color(true, ResolvedTheme::Dark),
-            Some(0x0059_514C)
-        );
-        assert_eq!(
-            compositor_border_color(true, ResolvedTheme::Light),
-            Some(0x00D8_CBC3)
-        );
-        assert_eq!(compositor_border_color(false, ResolvedTheme::Dark), None);
-    }
-
-    #[test]
-    fn colorref_preserves_windows_bgr_storage_order() {
-        assert_eq!(colorref(Rgb8::new(0x12, 0x34, 0x56)), 0x0056_3412);
     }
 
     #[test]

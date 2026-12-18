@@ -29,6 +29,9 @@ pub fn match_range(text: &str, query: &str) -> Option<std::ops::Range<u32>> {
     None
 }
 
+/// Align the query with row titles while leaving a pointer target for the search icon.
+pub const QUERY_INSET: f32 = 48.0;
+
 /// Reserve space for the localized keyboard hint only on wider lists.
 #[must_use]
 pub fn hint_width(width: f32) -> f32 {
@@ -48,7 +51,7 @@ pub fn popup_bounds(panel: Rect, layout: OverlayLayout) -> Option<Rect> {
     let factor = layout.scale();
     let client_width = panel.width as f32 / factor;
     let list_width = layout.list_width(client_width, factor);
-    let left = layout.text_left() - 12.0;
+    let left = layout.text_left() - QUERY_INSET;
     let width = ((list_width - left - hint_width(list_width)) * factor).round() as i32;
     let height = scale(40, dpi);
     if width < scale(100, dpi) || height > panel.height {
@@ -67,6 +70,27 @@ mod tests {
     use super::*;
     use crate::overlay_layout::ListStyle;
     use crate::overlay_window::overlay_bounds;
+
+    #[test]
+    fn search_icon_and_query_share_the_task_columns_at_every_zoom() {
+        for compact in [true, false] {
+            for zoom in crate::settings::ListScale::ALL {
+                let panel = Rect::new(0, 0, 1136, 468);
+                let layout = ListStyle {
+                    numbers: true,
+                    compact,
+                    scale: zoom,
+                    preview: true,
+                    search: true,
+                }
+                .resolve(96, (panel.width, panel.height));
+                let icon = layout.icon_bounds(0, true);
+                let center = f32::midpoint(icon.left, icon.right);
+                assert!((layout.text_left() - QUERY_INSET + 16.0 - center).abs() < 0.01);
+                assert!(popup_bounds(panel, layout).is_some());
+            }
+        }
+    }
 
     #[test]
     fn search_highlights_original_utf16_spans_after_case_expansion() {

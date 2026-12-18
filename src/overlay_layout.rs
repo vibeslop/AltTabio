@@ -338,7 +338,7 @@ pub const fn for_compact_list(compact: bool) -> OverlayLayout {
             row_gap: 2.0,
             header_height: 64.0,
             icon_slot_width: 48.0,
-            icon_text_gap: 6.0,
+            icon_text_gap: 8.0,
             large_icon_size: 28.0,
             small_icon_size: 20.0,
             selection_radius: 5.0,
@@ -550,6 +550,23 @@ mod tests {
         let roomy = for_compact_list(false);
 
         assert!(compact.visible_row_count(600.0) > roomy.visible_row_count(600.0));
+    }
+
+    #[test]
+    fn shortcuts_share_the_row_center_for_every_visible_digit() {
+        for compact in [true, false] {
+            for count in [5, 6, 30] {
+                let layout = for_compact_list(compact).for_tasks(count, 468);
+                for i in 0..layout.visible_row_count(468.0).min(9) {
+                    let row = layout.row_bounds(i, 490.);
+                    let badge = OverlayLayout::shortcut_bounds(row);
+                    assert_close(
+                        f32::midpoint(row.top, row.bottom),
+                        f32::midpoint(badge.top, badge.bottom),
+                    );
+                }
+            }
+        }
     }
 
     #[test]

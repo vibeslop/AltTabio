@@ -32,9 +32,9 @@ impl TextRun {
         previous_scroll: f32,
     ) -> Result<Self> {
         let clip = D2D_RECT_F {
-            left: 12.0,
+            left: alttabio::filter_feedback::QUERY_INSET,
             top: 0.0,
-            right: width - 35.0,
+            right: width - 5.0,
             bottom: height,
         };
         let room = (clip.right - clip.left).max(1.0);

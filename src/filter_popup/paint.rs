@@ -1,5 +1,5 @@
-use super::surface::Surface;
 use super::text::TextRun;
+use crate::layered_surface::Surface;
 use alttabio::text_edit::QueryText;
 use alttabio::theme::{ResolvedTheme, Rgb8};
 use std::cell::{Cell, RefCell};
@@ -22,6 +22,7 @@ use windows::core::{Result, w};
 use windows_numerics::Vector2;
 
 pub(super) struct Painter {
+    pub hover_clear: bool,
     factory: ID2D1Factory,
     write: IDWriteFactory,
     query_format: IDWriteTextFormat,
@@ -42,6 +43,7 @@ impl Painter {
             )
         };
         Ok(Self {
+            hover_clear: false,
             factory,
             query_format: text_format(&write, 16.0)?,
             write,
@@ -124,12 +126,12 @@ impl Painter {
         let width = surface.size.cx as f32 / factor;
         let height = surface.size.cy as f32 / factor;
         let palette = theme.palette();
-        let (text, secondary, selected) = unsafe {
+        let (text, accent, selected) = unsafe {
             // SAFETY: all colors remain valid for their synchronous creation calls and the
             // brushes belong to this live target. The field and its text are fully opaque.
             (
                 target.CreateSolidColorBrush(&color(palette.primary, 1.0), None)?,
-                target.CreateSolidColorBrush(&color(palette.secondary, 1.0), None)?,
+                target.CreateSolidColorBrush(&color(palette.accent, 1.0), None)?,
                 target.CreateSolidColorBrush(&color(palette.query_selection, 1.0), None)?,
             )
         };
@@ -148,7 +150,11 @@ impl Painter {
             target.BeginDraw();
             target.Clear(Some(&color(palette.background, 1.0)));
             run.draw(target, &text, &selected);
-            draw_clear_glyph(target, &secondary, width, height);
+            if self.hover_clear {
+                draw_clear_glyph(target, &accent, height);
+            } else {
+                crate::renderer::draw_search_glyph(target, &accent, 14.5, height / 2.0 - 1.5);
+            }
             target.EndDraw(None, None)?;
         }
         *self.text_run.borrow_mut() = Some(run);
@@ -181,28 +187,23 @@ impl Painter {
     }
 }
 
-fn draw_clear_glyph(
-    target: &ID2D1DCRenderTarget,
-    brush: &ID2D1SolidColorBrush,
-    width: f32,
-    height: f32,
-) {
-    let center = width - 18.0;
+fn draw_clear_glyph(target: &ID2D1DCRenderTarget, brush: &ID2D1SolidColorBrush, height: f32) {
+    let center = 16.0;
     let middle = height / 2.0;
     unsafe {
         // SAFETY: the caller keeps this target and brush live inside its BeginDraw/EndDraw pair.
         target.DrawLine(
-            Vector2::new(center - 3.0, middle - 3.0),
-            Vector2::new(center + 3.0, middle + 3.0),
+            Vector2::new(center - 4.5, middle - 4.5),
+            Vector2::new(center + 4.5, middle + 4.5),
             brush,
-            1.3,
+            1.6,
             None,
         );
         target.DrawLine(
-            Vector2::new(center + 3.0, middle - 3.0),
-            Vector2::new(center - 3.0, middle + 3.0),
+            Vector2::new(center + 4.5, middle - 4.5),
+            Vector2::new(center - 4.5, middle + 4.5),
             brush,
-            1.3,
+            1.6,
             None,
         );
     }

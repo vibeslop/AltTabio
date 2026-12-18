@@ -1,7 +1,6 @@
 //! A nonactivating, per-pixel-alpha query display. It owns no switcher state or input focus.
 
 mod paint;
-mod surface;
 mod text;
 
 use crate::app_messages::{FilterPointerAction, WM_CLEAR_FILTER, WM_FILTER_POINTER};
@@ -16,17 +15,18 @@ use std::cell::Cell;
 use std::mem::size_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use windows::Win32::Foundation::{
-    COLORREF, ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+    ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
-use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION};
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MK_SHIFT};
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
     GetWindowLongPtrW, GetWindowRect, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, PostMessageW,
-    RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, ULW_ALPHA, UpdateLayeredWindow,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE,
-    WM_NCDESTROY, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{Error, Result, w};
 
@@ -57,7 +57,8 @@ struct Events {
     owner: HWND,
     clear_start: Cell<bool>,
     selecting: Cell<bool>,
-    clear_left: Cell<i32>,
+    clear_width: Cell<i32>,
+    hovering: Cell<bool>,
     post_failure: Cell<Option<Error>>,
     destroyed: Cell<bool>,
 }
@@ -101,7 +102,8 @@ impl FilterPopup {
             owner,
             clear_start: Cell::new(false),
             selecting: Cell::new(false),
-            clear_left: Cell::new(0),
+            clear_width: Cell::new(0),
+            hovering: Cell::new(false),
             post_failure: Cell::new(None),
             destroyed: Cell::new(false),
         });
@@ -140,6 +142,14 @@ impl FilterPopup {
         style: ListStyle,
     ) -> Result<()> {
         self.check_events()?;
+        let hover = self
+            .events
+            .as_ref()
+            .is_some_and(|events| events.hovering.get());
+        if self.painter.hover_clear != hover {
+            self.painter.hover_clear = hover;
+            self.frame = None;
+        }
         if self.shown.get()
             && !self
                 .events
@@ -181,33 +191,9 @@ impl FilterPopup {
                 x: bounds.x,
                 y: bounds.y,
             };
-            let source = POINT::default();
-            let blend = BLENDFUNCTION {
-                BlendOp: u8::try_from(AC_SRC_OVER).unwrap_or_default(),
-                BlendFlags: 0,
-                SourceConstantAlpha: 255,
-                AlphaFormat: u8::try_from(AC_SRC_ALPHA).unwrap_or(1),
-            };
-            unsafe {
-                // SAFETY: the owned popup is layered; the source bitmap is premultiplied BGRA,
-                // and every initialized position/size/blend pointer outlives this call. Constant
-                // alpha stays 255, so it does not reduce the text's own fully opaque alpha.
-                UpdateLayeredWindow(
-                    self.hwnd,
-                    None,
-                    Some(&raw const position),
-                    Some(&raw const surface.size),
-                    Some(surface.dc),
-                    Some(&raw const source),
-                    COLORREF(0),
-                    Some(&raw const blend),
-                    ULW_ALPHA,
-                )?;
-            }
+            surface.present(self.hwnd, position)?;
             if let Some(events) = &self.events {
-                events
-                    .clear_left
-                    .set(bounds.width - i32::from(frame.dpi) * 32 / 96);
+                events.clear_width.set(i32::from(frame.dpi) * 32 / 96);
             }
             self.frame = Some(frame);
         }
@@ -225,6 +211,7 @@ impl FilterPopup {
         let was_shown = self.shown.replace(false);
         if let Some(events) = &self.events {
             events.clear_start.set(false);
+            events.hovering.set(false);
             events.selecting.set(false);
             if events.destroyed.get() {
                 return;
@@ -367,7 +354,7 @@ fn handle_window_message(
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let x = point_from_lparam(lparam).x;
-            let clear = x >= events.clear_left.get();
+            let clear = x < events.clear_width.get();
             events.clear_start.set(clear);
             events.selecting.set(!clear);
             if !clear {
@@ -393,10 +380,30 @@ fn handle_window_message(
             );
             Some(LRESULT(0))
         }
+        WM_MOUSEMOVE | WM_MOUSELEAVE => {
+            let hot =
+                message == WM_MOUSEMOVE && point_from_lparam(lparam).x < events.clear_width.get();
+            if hot != events.hovering.replace(hot) {
+                if hot {
+                    let mut track = TRACKMOUSEEVENT {
+                        cbSize: u32::try_from(size_of::<TRACKMOUSEEVENT>()).unwrap_or_default(),
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: hwnd,
+                        ..Default::default()
+                    };
+                    // SAFETY: hwnd is the live popup receiving this mouse event.
+                    if let Err(error) = unsafe { TrackMouseEvent(&raw mut track) } {
+                        events.post_failure.set(Some(error));
+                    }
+                }
+                post_pointer(events, 0, FilterPointerAction::HoverClear);
+            }
+            Some(LRESULT(0))
+        }
         WM_LBUTTONUP => {
             events.selecting.set(false);
             if events.clear_start.replace(false)
-                && point_from_lparam(lparam).x >= events.clear_left.get()
+                && point_from_lparam(lparam).x < events.clear_width.get()
                 && let Err(error) = unsafe {
                     // SAFETY: the owner outlives its popup and the bounded event has no pointers.
                     PostMessageW(Some(events.owner), WM_CLEAR_FILTER, WPARAM(0), LPARAM(0))
@@ -575,7 +582,7 @@ mod tests {
                 SendMessageW(popup.hwnd, WM_LBUTTONUP, Some(WPARAM(0)), Some(point));
             }
         };
-        click(10);
+        click(50);
         unsafe {
             // SAFETY: message is writable, and the filter restricts the read to our owner's event.
             assert!(
@@ -589,7 +596,7 @@ mod tests {
                 .as_bool()
             );
         }
-        click(bounds.right - bounds.left - 18);
+        click(10);
         unsafe {
             // SAFETY: the same writable output reads only the queued clear event for our owner.
             assert!(
