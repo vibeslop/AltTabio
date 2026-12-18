@@ -25,32 +25,11 @@
     });
   }
 
-  /* Copy buttons */
-  $$("[data-copy]").forEach((button) => {
-    const source = document.getElementById(button.dataset.copy);
-    const status = $(".copy-status", button.closest(".cmd"));
-    const label = button.getAttribute("aria-label");
-    let timer = 0;
-    button.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(source.textContent.trim());
-      } catch (e) {
-        const range = document.createRange();
-        range.selectNodeContents(source);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        return;
-      }
-      button.setAttribute("data-copied", "");
-      button.setAttribute("aria-label", "Copied");
-      if (status) status.textContent = "Copied to the clipboard";
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        button.removeAttribute("data-copied");
-        button.setAttribute("aria-label", label);
-        if (status) status.textContent = "";
-      }, 1800);
-    });
+  /* Let visitors inspect the command and copy it themselves. */
+  $$(".cmd button[aria-controls]").forEach((button) => {
+    const command = document.getElementById(button.getAttribute("aria-controls"));
+    button.addEventListener("click", () => getSelection().selectAllChildren(command));
+    button.hidden = false;
   });
 
   const followFragment = () => {
