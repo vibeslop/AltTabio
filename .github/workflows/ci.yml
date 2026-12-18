@@ -43,6 +43,13 @@ jobs:
       - name: Test signing tool
         run: cargo test --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet
 
+      - name: Test Windows setup with an ephemeral signing key
+        shell: powershell
+        run: |
+          cargo build --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the fixture tool.' }
+          tools/windows-setup/test.ps1 -SigningTool tools/windows-update-signing/target/debug/windows-update-signing.exe
+
       # The install command runs in whichever PowerShell a visitor opens, so check it in both.
       - name: Check the install script in Windows PowerShell
         shell: powershell
