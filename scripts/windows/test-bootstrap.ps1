@@ -54,7 +54,7 @@ $changed = [byte[]]$archive.Clone()
 $changed[0] = $changed[0] -bxor 1
 Check 'a changed archive is refused' ($null -ne (Test-AltTabioArchive $changed $valid '9.0.0' $key))
 Check 'an empty archive is refused' ($null -ne (Test-AltTabioArchive (New-Object byte[] 0) $valid '9.0.0' $key))
-foreach ($swap in @(@('windows-x64', 'macos'), @('AltTabio-9', 'OtherApp-9'), @('update v1', 'update v2'), @('9.0.0', '9.0.1'))) {
+foreach ($swap in @(@('windows-x64', 'windows-arm64'), @('AltTabio-9', 'OtherApp-9'), @('update v1', 'update v2'), @('9.0.0', '9.0.1'))) {
     $forged = $valid.Replace($swap[0], $swap[1])
     Check "a rewritten identity is refused ($($swap[1]))" ($null -ne (Test-AltTabioArchive $archive $forged '9.0.0' $key))
 }
@@ -94,7 +94,7 @@ $older = @('AltTabio-1.9.0-windows-x64.zip', 'AltTabio-1.9.0-windows-x64.zip.min
 $picked = Select-AltTabioRelease @(
     (Release 'v3.0.0' @('AltTabio-3.0.0-windows-x64.zip', 'AltTabio-3.0.0-windows-x64.zip.minisig') -Draft),
     (Release 'v2.5.0' @('AltTabio-2.5.0-windows-x64.zip', 'AltTabio-2.5.0-windows-x64.zip.minisig') -Pre),
-    (Release 'v2.2.0' @('AltTabio-2.2.0-macos.zip')),
+    (Release 'v2.2.0' @('AltTabio-2.2.0-windows-arm64.zip', 'AltTabio-2.2.0-windows-arm64.zip.minisig')),
     (Release 'v2.1.0' @('AltTabio-2.1.0-windows-x64.zip')),
     (Release 'v2.0.5' @('AltTabio-2.0.5-windows-x64.zip', 'AltTabio-2.0.5-windows-x64.zip.minisig') -Base 'https://example.com/elsewhere'),
     (Release '2.0.1' @('AltTabio-2.0.1-windows-x64.zip', 'AltTabio-2.0.1-windows-x64.zip.minisig')),
@@ -104,7 +104,7 @@ $picked = Select-AltTabioRelease @(
 Check 'the newest complete release is chosen' ($picked.Version -ceq '2.0.0')
 Check 'its archive comes from its own release' ($picked.Archive -ceq "https://github.com/vibeslop/AltTabio/releases/download/v2.0.0/$zip")
 Check 'its signature sits beside the archive' ($picked.Signature -ceq "$($picked.Archive).minisig")
-Check 'no release is chosen when none is complete' ($null -eq (Select-AltTabioRelease @((Release 'v2.2.0' @('AltTabio-2.2.0-macos.zip')))))
+Check 'no release is chosen when none is complete' ($null -eq (Select-AltTabioRelease @((Release 'v2.2.0' @('AltTabio-2.2.0-windows-arm64.zip', 'AltTabio-2.2.0-windows-arm64.zip.minisig')))))
 
 # What is extracted.
 Add-Type -AssemblyName System.IO.Compression

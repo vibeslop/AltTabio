@@ -2,7 +2,6 @@ use alttabio::localization::message;
 use alttabio::settings::{Settings, SettingsDocument};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,18 +14,13 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    #[cfg(windows)]
     pub fn load_adjacent() -> Result<(Self, Settings), String> {
         let executable = std::env::current_exe()
             .map_err(|error| format!("Could not locate the AltTabio executable: {error}"))?;
-        Self::load_from(
-            executable.with_file_name("AltTabio.ini"),
-            &Settings::default(),
-        )
+        Self::load_from(executable.with_file_name("AltTabio.ini"))
     }
 
-    /// Loads the file at `path`, with `defaults` for whatever it does not set.
-    pub fn load_from(path: PathBuf, defaults: &Settings) -> Result<(Self, Settings), String> {
+    pub fn load_from(path: PathBuf) -> Result<(Self, Settings), String> {
         let contents = match std::fs::read_to_string(&path) {
             Ok(contents) => contents,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -41,7 +35,7 @@ impl SettingsStore {
             }
         };
         let document = SettingsDocument::parse(&contents);
-        let settings = document.settings_over(defaults);
+        let settings = document.settings();
         Ok((Self { path, document }, settings))
     }
 
@@ -104,7 +98,6 @@ fn create_temporary_sibling(path: &Path) -> io::Result<(PathBuf, File)> {
         let temporary_path = path.with_file_name(temporary_name);
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(windows)]
         options.share_mode(0);
         match options.open(&temporary_path) {
             Ok(file) => return Ok((temporary_path, file)),
@@ -169,28 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn background_writer_persists_the_last_settings_and_preserves_unknown_keys()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let directory = TestDirectory::new()?;
-        let mut store = directory.store()?;
-        let path = store.path.clone();
-        let writer = alttabio::settings_writer::SettingsWriter::spawn(
-            move |settings| store.save(settings),
-            |result| assert!(result.is_ok()),
-        )?;
-        let mut settings = Settings::default();
-        writer.save(settings.clone())?;
-        settings.general.auto_update = !settings.general.auto_update;
-        writer.save(settings.clone())?;
-        writer.finish()?;
-        let contents = std::fs::read_to_string(path)?;
-        assert!(contents.contains("FutureSetting=keep"));
-        assert_eq!(SettingsDocument::parse(&contents).settings(), settings);
-        directory.assert_only_settings_remain()?;
-        Ok(())
-    }
-
-    #[test]
     fn failed_partial_write_preserves_previous_file_and_cleans_temporary_sibling()
     -> Result<(), Box<dyn std::error::Error>> {
         let directory = TestDirectory::new()?;
@@ -228,7 +199,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(windows)]
     #[test]
     fn locked_destination_preserves_previous_file_and_cleans_temporary_sibling()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -254,7 +224,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(windows)]
     #[test]
     fn cleanup_failure_is_reported_together_with_write_failure()
     -> Result<(), Box<dyn std::error::Error>> {

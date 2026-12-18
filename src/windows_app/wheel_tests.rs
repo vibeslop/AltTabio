@@ -82,7 +82,6 @@ fn fixture_window(captured_in_list: bool) -> Result<FixtureWindow> {
 fn fixture_app(hwnd: HWND) -> Result<(App, Arc<alttabio::hook_flags::HookFlags>)> {
     let (store, settings) = SettingsStore::load_from(
         std::env::temp_dir().join(format!("alttabio-wheel-{}.ini", std::process::id())),
-        &Settings::default(),
     )
     .map_err(|error| Error::new(windows::core::HRESULT(0x8000_4005_u32.cast_signed()), error))?;
     let mut app = App::new(false, false, settings, store)?;

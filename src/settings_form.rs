@@ -1,4 +1,4 @@
-//! Settings controls and bindings shared by the native adapters.
+//! Settings controls and bindings for the native dialog.
 mod layout;
 pub use layout::{SettingsLayout, SettingsPages};
 
@@ -99,7 +99,7 @@ impl Control {
             Self::Checkbox(option) => option.label(),
             Self::Warning(option) => option.warning(),
             Self::AboutIdentity => concat!("AltTabio\nVersion ", env!("CARGO_PKG_VERSION")),
-            Self::AboutDescription => "Open-source window switcher for Windows and macOS.",
+            Self::AboutDescription => "Open-source window switcher for Windows.",
             Self::AboutRepository => "GitHub",
             Self::AboutCopyright => "Copyright (c) 2026 VibeSlop",
             Self::AboutLicense => "MIT License",

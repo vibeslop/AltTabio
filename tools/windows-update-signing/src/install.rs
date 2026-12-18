@@ -120,7 +120,7 @@ mod tests {
         for comment in [
             identity.clone(),
             identity.replace("9.0.0", "9.0.1"),
-            identity.replace("windows-x64", "macos"),
+            identity.replace("windows-x64", "windows-arm64"),
             identity.replace("asset=AltTabio", "asset=OtherApp"),
             identity.replace("AltTabio windows update v1", "OtherApp windows update v1"),
         ] {

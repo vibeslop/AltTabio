@@ -118,7 +118,7 @@ mod tests {
         let data = b"inert fixture";
         for comment in [
             update_signature::identity(version),
-            update_signature::identity(version).replace("windows-x64", "macos"),
+            update_signature::identity(version).replace("windows-x64", "windows-arm64"),
             update_signature::identity(version).replace("asset=AltTabio", "asset=OtherApp"),
         ] {
             let signature = minisign::sign(

@@ -1,7 +1,7 @@
 # Desktop demo assets
 
-- `coast.svg` and `current.svg` are original desktop illustrations for the Mac and Windows demos.
-- `dock.svg` and `taskbar.svg` are original app icon sets. Each icon occupies a 100 × 100 cell in the order listed in `site.js`.
+- `current.svg` is the original desktop illustration.
+- `taskbar.svg` contains the original app icons. Each icon occupies a 100 × 100 cell in the order listed in `site.js`.
 - `album.webp` contains the [Unsplash](https://unsplash.com/license) photos below, ordered from left to right. The final photo also supplies `lisbon.webp`.
 
 - [Photo 1](https://images.unsplash.com/photo-1441974231531-c6227db76b6e)

@@ -75,10 +75,9 @@ pub fn encode_action(action: InputAction, generation: usize) -> (usize, isize) {
         InputAction::SelectLast => (ACTION_SELECT_LAST, 0),
         InputAction::DismissOverlay => (ACTION_DISMISS_OVERLAY, 0),
         InputAction::CloseSelected => (ACTION_CLOSE_SELECTED, 0),
-        InputAction::WindowCommand(command) => (
-            ACTION_WINDOW_COMMAND,
-            command.function_key().map_or(0, isize::from),
-        ),
+        InputAction::WindowCommand(command) => {
+            (ACTION_WINDOW_COMMAND, isize::from(command.function_key()))
+        }
         InputAction::ActivateVisiblePosition(position) => (
             ACTION_ACTIVATE_POSITION,
             isize::try_from(position).unwrap_or_default(),
@@ -1222,10 +1221,7 @@ mod tests {
             WindowCommand::Run,
         ] {
             assert_eq!(
-                decode_action(
-                    ACTION_WINDOW_COMMAND,
-                    command.function_key().map_or(0, isize::from)
-                ),
+                decode_action(ACTION_WINDOW_COMMAND, isize::from(command.function_key())),
                 Some(InputAction::WindowCommand(command))
             );
         }

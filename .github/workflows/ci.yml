@@ -8,72 +8,16 @@ permissions:
   contents: read
 
 jobs:
-  verify-macos:
-    runs-on: macos-latest
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Install Rust toolchain
-        run: rustup show active-toolchain
-
-      - name: Verify Rust formatting
-        run: cargo fmt -- --check
-
-      - name: Lint Rust
-        run: cargo clippy --quiet --all-targets -- -D warnings
-
-      - name: Test Rust
-        run: cargo test --quiet
-
-      - name: Test production diagnostic policy
-        env:
-          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: "false"
-        run: 'cargo test --quiet --lib macos_cli::'
-
-      - name: Build macOS app bundle
-        run: scripts/mac/build-app.sh --universal
-
-      - name: Verify macOS bundle
-        run: |
-          test -s target/mac/AltTabio.app/Contents/MacOS/AltTabio
-          test -s target/mac/AltTabio.app/Contents/Resources/LICENSE
-          test -s target/mac/AltTabio.app/Contents/Resources/THIRD_PARTY_LICENSES.md
-          lipo target/mac/AltTabio.app/Contents/MacOS/AltTabio -verify_arch arm64
-          lipo target/mac/AltTabio.app/Contents/MacOS/AltTabio -verify_arch x86_64
-          sh scripts/mac/verify-hardened-runtime.sh target/mac/AltTabio.app
-
-      - name: Check macOS signing policy
-        run: sh scripts/mac/test-signing.sh
-
-      - name: Verify release rejects window diagnostics
-        timeout-minutes: 1
-        run: sh scripts/mac/test-cli-gate.sh
-
-      - name: Check the install script
-        run: |
-          sh -n docs/install.sh
-          sh -n scripts/mac/install.sh
-          sh -n scripts/mac/test-installer.sh
-          sh scripts/mac/test-installer.sh
-          python3 scripts/mac/test-update-archive.py
-          sh -n scripts/mac/test-bootstrap.sh
-          sh -n scripts/mac/package-installer.sh
-          sh scripts/mac/test-bootstrap.sh
-          sh scripts/mac/test-bootstrap-limits.sh
-
-      - name: Check manual macOS install instructions
-        run: |
-          sh -n scripts/mac/test-manual-install.sh
-          sh scripts/mac/test-manual-install.sh
-
   verify:
     runs-on: windows-latest
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+
+      - name: Check which changes trigger a Windows release
+        shell: bash
+        run: bash tests/release-changes.sh
 
       - name: Install Rust toolchain
         run: rustup show active-toolchain

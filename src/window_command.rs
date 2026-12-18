@@ -8,10 +8,6 @@ pub enum WindowCommand {
     Restore,
     Terminate,
     Run,
-    /// Asks the window's application to quit; unlike Terminate it may prompt to save.
-    Quit,
-    /// Hides every window of the application (macOS app hiding).
-    Hide,
 }
 
 impl WindowCommand {
@@ -28,17 +24,15 @@ impl WindowCommand {
         }
     }
 
-    /// The F-key bound to the command; Quit and Hide only have modifier chords.
     #[must_use]
-    pub const fn function_key(self) -> Option<u8> {
+    pub const fn function_key(self) -> u8 {
         match self {
-            Self::Close => Some(4),
-            Self::Minimize => Some(5),
-            Self::Maximize => Some(6),
-            Self::Restore => Some(7),
-            Self::Terminate => Some(8),
-            Self::Run => Some(9),
-            Self::Quit | Self::Hide => None,
+            Self::Close => 4,
+            Self::Minimize => 5,
+            Self::Maximize => 6,
+            Self::Restore => 7,
+            Self::Terminate => 8,
+            Self::Run => 9,
         }
     }
 }
@@ -58,14 +52,10 @@ mod tests {
             WindowCommand::Run,
         ] {
             assert_eq!(
-                command
-                    .function_key()
-                    .and_then(WindowCommand::from_function_key),
+                WindowCommand::from_function_key(command.function_key()),
                 Some(command)
             );
         }
-        assert_eq!(WindowCommand::Quit.function_key(), None);
-        assert_eq!(WindowCommand::Hide.function_key(), None);
         assert_eq!(WindowCommand::from_function_key(3), None);
         assert_eq!(WindowCommand::from_function_key(10), None);
     }

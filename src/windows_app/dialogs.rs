@@ -265,13 +265,10 @@ mod tests {
     #[test]
     fn settings_keeps_switcher_open_select_and_cancel_available() -> Result<()> {
         let _apartment = ComApartment::initialize()?;
-        let (store, settings) = SettingsStore::load_from(
-            std::env::temp_dir().join(format!(
-                "alttabio-settings-switcher-test-{}.ini",
-                std::process::id()
-            )),
-            &Settings::default(),
-        )
+        let (store, settings) = SettingsStore::load_from(std::env::temp_dir().join(format!(
+            "alttabio-settings-switcher-test-{}.ini",
+            std::process::id()
+        )))
         .map_err(|error| Error::new(windows::Win32::Foundation::E_FAIL, error))?;
         let host = Box::new(AppHost::new(App::new(false, false, settings, store)?));
         let instance = module_instance()?;
@@ -392,13 +389,10 @@ mod tests {
                 None,
             )
         }?);
-        let (store, settings) = SettingsStore::load_from(
-            std::env::temp_dir().join(format!(
-                "alttabio-settings-activation-test-{}.ini",
-                std::process::id()
-            )),
-            &Settings::default(),
-        )
+        let (store, settings) = SettingsStore::load_from(std::env::temp_dir().join(format!(
+            "alttabio-settings-activation-test-{}.ini",
+            std::process::id()
+        )))
         .map_err(|error| Error::new(windows::Win32::Foundation::E_FAIL, error))?;
         let mut app = App::new(false, false, settings, store)?;
         app.settings_dialog_open = true;

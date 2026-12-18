@@ -127,7 +127,6 @@ pub(super) fn execute(
         ),
         WindowCommand::Terminate => terminate_window_process(window, process_identity),
         WindowCommand::Run => run_window_process(window, process_identity),
-        WindowCommand::Quit | WindowCommand::Hide => false,
     }
 }
 

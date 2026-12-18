@@ -3,10 +3,9 @@
 # ///
 """Draws every AltTabio icon: a lit Tab keycap with a ⇥ legend on a graphite tile.
 
-Run `uv run scripts/build-icons.py` from anywhere, then `scripts/mac/compile-icon.sh` for macOS.
+Run `uv run scripts/build-icons.py` from anywhere.
 The 16, 24, 32 and 48 px icons are drawn on the pixel grid, not scaled from the 1024 master.
 """
-import json
 import struct
 from pathlib import Path
 
@@ -181,31 +180,6 @@ for name, key in COLORS.items():
     folder = ROOT / "assets" / "icons" / name
     (folder / f"AltTabio-{name}.ico").write_bytes(ico([(s, drawing(key, s)) for s in (16, 20, 24, 32, 48, 256)]))
     (folder / f"AltTabio-{name}-tray.ico").write_bytes(ico([(s, drawing(key, s)) for s in (16, 20, 24, 32)]))
-
-# macOS: the key on a glass layer over its shadow, on a graphite fill. The canvas maps to the
-# squircle, so the 960 px tile of the master is scaled up to fill it.
-doc = ROOT / "assets" / "mac" / "AltTabio.icon"
-canvas = ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">'
-          f'<g transform="translate(512 512) scale({1024 / 960 * 1.035:g}) translate(-512 -512)">{{}}</g></svg>')
-(doc / "Assets").mkdir(parents=True, exist_ok=True)
-(doc / "Assets" / "key.png").write_bytes(png(canvas.format(key_svg(COLORS["azure"])), 1024))
-(doc / "Assets" / "shadow.png").write_bytes(png(canvas.format(shadow_svg()), 1024))
-
-
-def srgb(c):
-    return "srgb:%.3f,%.3f,%.3f,1" % tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
-
-
-(doc / "icon.json").write_text(json.dumps({
-    "fill": {"linear-gradient": [srgb(TILE[0]), srgb(TILE[1])]},
-    "groups": [
-        {"name": "key", "layers": [{"glass": True, "image-name": "key.png", "name": "key"}],
-         "shadow": {"kind": "neutral", "opacity": 0.5}, "translucency": {"enabled": False, "value": 0}},
-        {"name": "shadow", "layers": [{"glass": False, "image-name": "shadow.png", "name": "shadow"}],
-         "shadow": {"kind": "none", "opacity": 0}, "translucency": {"enabled": False, "value": 0}},
-    ],
-    "supported-platforms": {"squares": ["macOS"]},
-}, indent=2) + "\n")
 
 # Website, in the default azure: the bare key for browser tabs, the full icon for home screens.
 docs = ROOT / "docs"

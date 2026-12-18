@@ -1,8 +1,7 @@
 //! The Windows switcher's task list: which top-level windows qualify, how typed search narrows
-//! them, and where the selection goes. macOS groups windows under their apps in `app_switcher`.
+//! them, and where the selection goes.
 
 use crate::input::InputAction;
-use crate::panel_layout::scroll_into_view;
 use crate::process_identity::ProcessIdentity;
 use crate::window_command::WindowCommand;
 
@@ -816,6 +815,21 @@ impl Switcher {
     }
 }
 
+/// The first of `shown` entries to draw out of `total` so that `selected` is in view, moving
+/// the previous start only as far as needed. A pointer resting on a row therefore never makes
+/// the list scroll under it.
+#[must_use]
+fn scroll_into_view(start: usize, selected: usize, total: usize, shown: usize) -> usize {
+    let start = start.min(total.saturating_sub(shown));
+    if selected < start {
+        selected
+    } else if shown > 0 && selected >= start + shown {
+        selected + 1 - shown
+    } else {
+        start
+    }
+}
+
 /// Steps in signed arithmetic, so `apply` can wrap or clamp a step that goes below zero against
 /// `bound` before the result becomes an index again.
 fn step_index(
@@ -832,6 +846,15 @@ fn step_index(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scrolling_into_view_moves_only_as_far_as_needed() {
+        assert_eq!(scroll_into_view(0, 3, 10, 5), 0);
+        assert_eq!(scroll_into_view(0, 5, 10, 5), 1);
+        assert_eq!(scroll_into_view(4, 2, 10, 5), 2);
+        assert_eq!(scroll_into_view(8, 9, 10, 5), 5);
+        assert_eq!(scroll_into_view(3, 1, 2, 5), 0);
+    }
+
     #[test]
     fn query_navigation_stays_pinned_until_a_new_mouse_wheel_gesture() {
         use super::*;
