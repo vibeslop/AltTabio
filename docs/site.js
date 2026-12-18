@@ -25,32 +25,42 @@
     });
   }
 
-  /* Copy buttons */
-  $$("[data-copy]").forEach((button) => {
-    const source = document.getElementById(button.dataset.copy);
-    const status = $(".copy-status", button.closest(".cmd"));
-    const label = button.getAttribute("aria-label");
-    let timer = 0;
-    button.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(source.textContent.trim());
-      } catch (e) {
-        const range = document.createRange();
-        range.selectNodeContents(source);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        return;
-      }
-      button.setAttribute("data-copied", "");
-      button.setAttribute("aria-label", "Copied");
-      if (status) status.textContent = "Copied to the clipboard";
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        button.removeAttribute("data-copied");
-        button.setAttribute("aria-label", label);
-        if (status) status.textContent = "";
-      }, 1800);
-    });
+  /* Let visitors inspect the command and copy it themselves. */
+  $$(".cmd button[aria-controls]").forEach((button) => {
+    const command = document.getElementById(button.getAttribute("aria-controls"));
+    const hint = document.getElementById(button.getAttribute("aria-describedby"));
+    const instruction = (state, prompt) => {
+      const line = document.createElement("span");
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = /^(Mac|iP)/.test(navigator.platform) ? "Command+C" : "Ctrl+C";
+      line.className = state;
+      line.append(prompt, shortcut, " to copy it.");
+      return line;
+    };
+    const ready = instruction("ready", "Select the command and press ");
+    const selected = instruction("selected", "Command selected. Press ");
+    const touch = matchMedia("(hover: none) and (pointer: coarse)");
+    const describeSelection = () => {
+      const selection = getSelection();
+      const full = !selection.isCollapsed && selection.containsNode(command, true)
+        && selection.toString() === command.textContent;
+      const state = touch.matches ? "touch" : full ? "selected" : "ready";
+      if (hint.dataset.state === state) return;
+      hint.dataset.state = state;
+      if (touch.matches) hint.textContent = "Touch and hold the command, then tap Copy.";
+      else if (!ready.isConnected) hint.replaceChildren(ready, selected);
+    };
+    const select = () => getSelection().selectAllChildren(command);
+    /* A second click on selected text can collapse the range after the click event. */
+    command.addEventListener("click", () => requestAnimationFrame(() => {
+      if (getSelection().isCollapsed) select();
+    }));
+    button.addEventListener("click", select);
+    button.hidden = false;
+    describeSelection();
+    hint.setAttribute("role", "status");
+    document.addEventListener("selectionchange", describeSelection);
+    touch.addEventListener("change", describeSelection);
   });
 
   const followFragment = () => {

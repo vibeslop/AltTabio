@@ -42,6 +42,8 @@ Windows Alt+Tab shows a strip of small thumbnails. With many windows open it is 
 
 ## Install
 
+The website lets you review and select the command. You copy it yourself because browser extensions can block sites that put PowerShell commands on the clipboard.
+
 Paste this into PowerShell:
 
 ```powershell
