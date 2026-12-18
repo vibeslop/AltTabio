@@ -152,7 +152,6 @@ mod tests {
     use super::*;
     use crate::settings_io::SettingsStore;
     use crate::win32::{ComApartment, module_instance};
-    use alttabio::settings::Settings;
     use alttabio::switcher::{SwitchTask, SwitcherEffect};
     use std::time::{Duration, Instant};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -230,14 +229,10 @@ mod tests {
                 None,
             )
         }?);
-        let settings = Settings::default();
-        let (store, settings) = SettingsStore::load_from(
-            std::env::temp_dir().join(format!(
-                "alttabio-deferred-mouse-{}.ini",
-                std::process::id()
-            )),
-            &settings,
-        )
+        let (store, settings) = SettingsStore::load_from(std::env::temp_dir().join(format!(
+            "alttabio-deferred-mouse-{}.ini",
+            std::process::id()
+        )))
         .map_err(|error| {
             Error::new(windows::core::HRESULT(0x8000_4005_u32.cast_signed()), error)
         })?;

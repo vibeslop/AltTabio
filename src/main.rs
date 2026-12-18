@@ -15,8 +15,6 @@ mod dialog_host;
 mod filter_popup;
 #[cfg(windows)]
 mod hook;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(windows)]
 mod native_drawing;
 #[cfg(windows)]
@@ -29,6 +27,7 @@ mod process_info;
 mod renderer;
 #[cfg(windows)]
 mod settings_dialog;
+#[cfg(windows)]
 mod settings_io;
 #[cfg(windows)]
 mod shell_menu;
@@ -42,6 +41,7 @@ mod task_icon;
 mod task_query;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
 mod ui_language;
 #[cfg(windows)]
 mod update_window;
@@ -54,15 +54,11 @@ mod windows_app;
 #[cfg(windows)]
 mod windows_updater;
 
+#[cfg(windows)]
 fn main() {
     ui_language::initialize_system();
     let arguments = std::env::args_os().collect::<Vec<_>>();
-    run(&arguments);
-}
-
-#[cfg(windows)]
-fn run(arguments: &[std::ffi::OsString]) {
-    if windows_updater::run_helper(arguments) {
+    if windows_updater::run_helper(&arguments) {
         return;
     }
     let preview_mode = arguments.iter().any(|argument| argument == "--preview");
@@ -89,7 +85,8 @@ fn run(arguments: &[std::ffi::OsString]) {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn run(arguments: &[std::ffi::OsString]) {
-    macos::run(arguments);
+#[cfg(not(windows))]
+fn main() -> std::process::ExitCode {
+    eprintln!("AltTabio requires Windows.");
+    std::process::ExitCode::FAILURE
 }

@@ -8,8 +8,6 @@ fn main() {
     embed_windows_resources();
 }
 
-// The macOS build embeds nothing: its icon, version, and bundle identifier live in the .app
-// bundle that scripts/mac/build-app.sh assembles around the plain executable.
 #[cfg(windows)]
 fn embed_windows_resources() {
     let development_manifest = std::env::var_os("CARGO_FEATURE_DEV_MANIFEST").is_some()

@@ -1,11 +1,10 @@
-//! Platform UI-language preferences, queried at startup outside input callbacks.
+//! Windows UI-language preferences, queried at startup outside input callbacks.
 use alttabio::localization::{Language, set_system_language};
 
 pub(crate) fn initialize_system() {
     set_system_language(preferred_language());
 }
 
-#[cfg(windows)]
 fn preferred_language() -> Language {
     match windows_preferences() {
         Ok(preferences) => Language::from_preferences(preferences),
@@ -16,7 +15,6 @@ fn preferred_language() -> Language {
     }
 }
 
-#[cfg(windows)]
 fn windows_preferences() -> windows::core::Result<Vec<String>> {
     use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     use windows::core::{Error, HRESULT, PWSTR};
@@ -45,10 +43,4 @@ fn windows_preferences() -> windows::core::Result<Vec<String>> {
         .take_while(|tag| !tag.is_empty())
         .map(String::from_utf16_lossy)
         .collect())
-}
-
-#[cfg(target_os = "macos")]
-fn preferred_language() -> Language {
-    let preferences = objc2_foundation::NSLocale::preferredLanguages();
-    Language::from_preferences(preferences.iter().map(|language| language.to_string()))
 }

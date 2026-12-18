@@ -235,13 +235,10 @@ fn assert_selected_page(window: HWND, category: Category) -> Result<()> {
 
 fn check_first_settings_open(theme: Theme, category: Category) -> Result<()> {
     let _apartment = ComApartment::initialize()?;
-    let (store, mut settings) = SettingsStore::load_from(
-        std::env::temp_dir().join(format!(
-            "alttabio-first-settings-test-{}.ini",
-            std::process::id()
-        )),
-        &Settings::default(),
-    )
+    let (store, mut settings) = SettingsStore::load_from(std::env::temp_dir().join(format!(
+        "alttabio-first-settings-test-{}.ini",
+        std::process::id()
+    )))
     .map_err(|error| Error::new(E_FAIL, error))?;
     settings.appearance.theme = theme;
     let host = Box::new(AppHost::new(App::new(false, false, settings, store)?));

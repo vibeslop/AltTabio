@@ -80,13 +80,10 @@ fn close_refresh_fixture() {
     // SAFETY: this test thread has created no GUI objects before selecting its desktop.
     unsafe { SetThreadDesktop(desktop) }.unwrap_or_else(|e| panic!("{e}"));
     let _com = ComApartment::initialize().unwrap_or_else(|e| panic!("{e}"));
-    let (store, mut settings) = SettingsStore::load_from(
-        std::env::temp_dir().join(format!(
-            "alttabio-refresh-fixture-{}.ini",
-            std::process::id()
-        )),
-        &Settings::default(),
-    )
+    let (store, mut settings) = SettingsStore::load_from(std::env::temp_dir().join(format!(
+        "alttabio-refresh-fixture-{}.ini",
+        std::process::id()
+    )))
     .unwrap_or_else(|e| panic!("{e}"));
     settings.appearance.theme = alttabio::settings::Theme::Light;
     let mut app = App::new(false, false, settings, store).unwrap_or_else(|e| panic!("{e}"));

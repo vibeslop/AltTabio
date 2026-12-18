@@ -27,7 +27,7 @@ pub struct GeneralSettings {
     pub typed_search: bool,
     pub release_alt_switches: bool,
     pub mouse_over_selection: bool,
-    /// Enables automatic update checks on both platforms; Windows requires a release build.
+    /// Enables automatic update checks in release builds.
     pub auto_update: bool,
 }
 
@@ -199,17 +199,6 @@ impl Default for Settings {
     }
 }
 
-impl Settings {
-    /// The macOS defaults: only ⌘ Tab opens the switcher, as with the system switcher; Option+Tab
-    /// stays one checkbox away.
-    #[must_use]
-    pub fn macos_default() -> Self {
-        let mut settings = Self::default();
-        settings.general.replace_win_tab = false;
-        settings
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Entry {
     section: String,
@@ -267,12 +256,7 @@ impl SettingsDocument {
 
     #[must_use]
     pub fn settings(&self) -> Settings {
-        self.settings_over(&Settings::default())
-    }
-
-    /// The stored settings, with `defaults` for every key the file does not set.
-    #[must_use]
-    pub fn settings_over(&self, defaults: &Settings) -> Settings {
+        let defaults = Settings::default();
         Settings {
             general: GeneralSettings {
                 language: self
@@ -468,7 +452,7 @@ fn same_key(left: &str, right: &str) -> bool {
 }
 
 fn is_known(entry: &Entry) -> bool {
-    const KNOWN: [(&str, &str); 25] = [
+    const KNOWN: [(&str, &str); 23] = [
         ("General", "Language"),
         ("Experimental", "RmbWheelSwitching"),
         ("General", "Autostart"),
@@ -490,8 +474,6 @@ fn is_known(entry: &Entry) -> bool {
         ("Appearance", "VisibleBorders"),
         ("Appearance", "Preview"),
         ("Appearance", "FullDesktopPreview"),
-        ("Appearance", "ShowHints"),
-        ("Appearance", "IconMode"),
         ("Monitor", "Mode"),
         ("Monitor", "UseCurrentMonitorFilter"),
     ];
@@ -541,26 +523,9 @@ mod tests {
     }
 
     #[test]
-    fn macos_defaults_differ_only_in_option_tab() {
-        let macos = SettingsDocument::parse("").settings_over(&Settings::macos_default());
-
-        assert!(!macos.general.replace_win_tab);
-        assert!(!macos.general.autostart);
-        assert!(macos.appearance.preview);
-        let mut expected = Settings::default();
-        expected.general.replace_win_tab = false;
-        assert_eq!(macos, expected);
-        let stored = SettingsDocument::parse("[General]\nReplaceWinTab=true\n")
-            .settings_over(&Settings::macos_default());
-        assert!(stored.general.replace_win_tab);
-    }
-
-    #[test]
-    fn explicitly_enabled_autostart_is_preserved_on_both_platforms() {
+    fn explicitly_enabled_autostart_is_preserved() {
         let document = SettingsDocument::parse("[General]\nAutostart=true\n");
-        for defaults in [Settings::default(), Settings::macos_default()] {
-            assert!(document.settings_over(&defaults).general.autostart);
-        }
+        assert!(document.settings().general.autostart);
     }
 
     #[test]
@@ -651,18 +616,6 @@ mod tests {
                 .replacen("[General]\n", "[General]\nLanguage=System\n", 1)
                 .replace("Theme=Auto\n", "Theme=Auto\nListScale=100%\n")
         );
-    }
-
-    #[test]
-    fn retired_macos_keys_are_dropped_on_save() {
-        let document =
-            SettingsDocument::parse("[Appearance]\nShowHints=false\nIconMode=true\nTheme=Dark\n");
-
-        let rendered = document.render(&document.settings());
-
-        assert!(!rendered.contains("ShowHints"));
-        assert!(!rendered.contains("IconMode"));
-        assert!(rendered.contains("Theme=Dark"));
     }
 
     #[test]

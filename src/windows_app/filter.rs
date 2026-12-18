@@ -161,7 +161,6 @@ mod tests {
     use crate::settings_io::SettingsStore;
     use crate::win32::{ComApartment, module_instance};
     use alttabio::input::InputAction;
-    use alttabio::settings::Settings;
     use alttabio::switcher::SwitchTask;
     use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -249,7 +248,6 @@ mod tests {
         }?);
         let (store, settings) = SettingsStore::load_from(
             std::env::temp_dir().join(format!("alttabio-filter-test-{}.ini", std::process::id())),
-            &Settings::default(),
         )
         .map_err(|error| {
             Error::new(windows::core::HRESULT(0x8000_4005_u32.cast_signed()), error)
