@@ -20,21 +20,42 @@ impl TaskListHit {
 
 /// The whole left pane, including row gaps and padding up to the preview divider.
 #[must_use]
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "Win32 client coordinates and DPI values are small integers represented as f32"
-)]
 pub fn pointer_in_list_pixels(
     client_pixels: (i32, i32),
     point_pixels: (i32, i32),
     window_dpi: u32,
     style: ListStyle,
 ) -> bool {
+    pane_contains(client_pixels, point_pixels, window_dpi, style, false)
+}
+
+/// Keep window controls out of the way while the user edits or clears a query.
+#[must_use]
+pub fn pointer_in_rows_pixels(
+    client_pixels: (i32, i32),
+    point_pixels: (i32, i32),
+    window_dpi: u32,
+    style: ListStyle,
+) -> bool {
+    pane_contains(client_pixels, point_pixels, window_dpi, style, true)
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "Win32 client coordinates and DPI values are small integers represented as f32"
+)]
+fn pane_contains(
+    client_pixels: (i32, i32),
+    point_pixels: (i32, i32),
+    window_dpi: u32,
+    style: ListStyle,
+    rows_only: bool,
+) -> bool {
     let layout = style.resolve(window_dpi, client_pixels);
     let scale = layout.scale();
     LogicalRect {
         left: 0.0,
-        top: 0.0,
+        top: if rows_only { layout.list_top() } else { 0.0 },
         right: (layout.list_width(client_pixels.0 as f32 / scale, scale) + layout.outer_padding)
             .min(client_pixels.0 as f32 / scale),
         bottom: client_pixels.1 as f32 / scale,
@@ -175,6 +196,29 @@ mod tests {
                 }
                 for point in [(-1, 20), (20, -1), (divider, 20), (1_200, 20), (20, 900)] {
                     assert!(!pointer_in_list_pixels(client, point, dpi, style(compact)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn search_header_scrolls_the_list_without_revealing_the_window_close_button() {
+        let client = (1136, 468);
+        for compact in [true, false] {
+            for dpi in [96, 120, 144, 192] {
+                for scale in crate::settings::ListScale::ALL {
+                    let style = ListStyle {
+                        scale,
+                        ..style(compact)
+                    };
+                    let query = (60, 40);
+                    assert!(!pointer_in_rows_pixels(client, query, dpi, style));
+                    assert_eq!(
+                        wheel_behavior_at_pixels(client, query, dpi, style),
+                        WheelBehavior::ScrollList
+                    );
+                    assert!(pointer_in_rows_pixels(client, (60, 240), dpi, style));
+                    assert!(!pointer_in_rows_pixels(client, (1000, 240), dpi, style));
                 }
             }
         }

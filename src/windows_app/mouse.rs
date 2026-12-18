@@ -5,7 +5,7 @@ use alttabio::input::InputAction;
 use alttabio::overlay_pointer::{close_target_for_hit, select_hovered_position};
 use alttabio::switcher::SwitcherEffect;
 use alttabio::task_list_hit::{
-    TaskListHit, hit_test_pixels, pointer_in_list_pixels, wheel_behavior_at_pixels,
+    TaskListHit, hit_test_pixels, pointer_in_rows_pixels, wheel_behavior_at_pixels,
 };
 use alttabio::task_refresh::ContextMenuCommandOutcome;
 use alttabio::window_command::WindowCommand;
@@ -173,7 +173,7 @@ impl App {
                 // SAFETY: the overlay HWND is live and the call returns a scalar DPI value.
                 GetDpiForWindow(self.hwnd)
             };
-            pointer_in_list_pixels(
+            pointer_in_rows_pixels(
                 client,
                 (cursor.x, cursor.y),
                 dpi,
