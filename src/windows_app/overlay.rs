@@ -47,7 +47,8 @@ impl App {
             return;
         }
         self.reset_mouse_selection();
-        if let Err(error) = position_on_cursor_monitor(self.hwnd) {
+        if let Err(error) = position_on_cursor_monitor(self.hwnd, self.settings.appearance.preview)
+        {
             eprintln!("Could not position the overlay: {error}");
         }
         unsafe {
@@ -147,7 +148,7 @@ impl App {
         } else {
             self.begin_paint_failures.succeed();
         }
-        let render_options = RenderOptions::from(&self.settings.appearance);
+        let render_options = RenderOptions::from(&self.settings);
         let switcher = self.session.switcher();
         let selected_target = switcher.selected_task().map(|task| task.window_handle);
         if let Err(error) = self.renderer.draw(

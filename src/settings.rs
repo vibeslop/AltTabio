@@ -182,11 +182,11 @@ impl Default for Settings {
                 icon: IconColor::Azure,
                 theme: Theme::Auto,
                 list_scale: ListScale::default(),
-                compact_list: true,
+                compact_list: false,
                 large_icons: true,
-                show_numbers: false,
-                show_app_names: false,
-                visible_borders: false,
+                show_numbers: true,
+                show_app_names: true,
+                visible_borders: true,
                 preview: true,
                 full_desktop_preview: false,
             },
@@ -515,9 +515,10 @@ mod tests {
         assert_eq!(settings, Settings::default());
         assert!(!settings.general.autostart);
         assert_eq!(settings.appearance.icon, IconColor::Azure);
-        assert!(settings.appearance.compact_list);
-        assert!(!settings.appearance.show_app_names);
-        assert!(!settings.appearance.visible_borders);
+        assert!(!settings.appearance.compact_list);
+        assert!(settings.appearance.show_numbers);
+        assert!(settings.appearance.show_app_names);
+        assert!(settings.appearance.visible_borders);
         assert!(!settings.appearance.full_desktop_preview);
         assert!(settings.general.typed_search);
     }

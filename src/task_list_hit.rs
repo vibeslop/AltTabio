@@ -1,6 +1,5 @@
 //! Which row of the overlay's task list, or which close button, a point lands on.
 
-use crate::filter_feedback::list_height;
 use crate::overlay_layout::{ListStyle, LogicalRect, OverlayLayout};
 use crate::switcher::{Switcher, WheelBehavior};
 
@@ -72,6 +71,7 @@ pub fn hit_test_pixels(
 ) -> Option<TaskListHit> {
     let layout = style.resolve(window_dpi, client_pixels);
     let scale = layout.scale();
+    let layout = layout.for_tasks(switcher.task_count(), client_pixels.1);
     let logical_scale = 1.0 / scale;
     hit_test_at_scale(
         switcher,
@@ -92,7 +92,6 @@ fn hit_test_at_scale(
     layout: OverlayLayout,
 ) -> Option<TaskListHit> {
     let scale = layout.scale();
-    let client_height = list_height(client_height, layout, !switcher.filter().is_empty());
     let list_width = layout.list_width(client_width, scale);
     if x < layout.outer_padding || x >= list_width || y < layout.list_top() {
         return None;
@@ -110,7 +109,12 @@ fn hit_test_at_scale(
     let selected_position = switcher.selected_visible_index().map(|index| index + 1);
     if selected_position == Some(position)
         && layout
-            .close_button_bounds(layout.row_bounds(row, list_width))
+            .row_controls(
+                layout.row_bounds(row, list_width),
+                row + 1,
+                switcher.filter(),
+            )
+            .1
             .contains(x, y)
     {
         Some(TaskListHit::CloseButton(position))
@@ -122,13 +126,15 @@ fn hit_test_at_scale(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::overlay_layout::{close_glyph_geometry, for_compact_list, layout_dpi, layout_scale};
-    use crate::settings::Settings;
+    use crate::overlay_layout::{for_compact_list, layout_scale};
     use crate::switcher::SwitchTask;
     use TaskListHit::{CloseButton, Task};
     fn style(compact: bool) -> ListStyle {
         ListStyle {
+            numbers: false,
             compact,
+            search: true,
+            preview: true,
             scale: crate::settings::ListScale::Normal,
         }
     }
@@ -195,7 +201,10 @@ mod tests {
     #[test]
     fn double_size_moves_the_wheel_boundary_and_hits_the_drawn_row_and_close_button() {
         let style = ListStyle {
+            numbers: false,
             compact: true,
+            search: true,
+            preview: true,
             scale: crate::settings::ListScale::Double,
         };
         let mut switcher = switcher_with_tasks(12);
@@ -209,11 +218,11 @@ mod tests {
             WheelBehavior::SelectWindow
         );
         for (point, expected) in [
-            ((600, 62), Some(CloseButton(1))),
-            ((300, 62), Some(Task(1))),
-            ((300, 108), None),
-            ((300, 154), Some(Task(2))),
-            ((300, 600), None),
+            ((600, 172), Some(CloseButton(1))),
+            ((300, 172), Some(Task(1))),
+            ((300, 218), None),
+            ((300, 264), Some(Task(2))),
+            ((300, 630), None),
         ] {
             assert_eq!(
                 hit_test_pixels(&mut switcher, client, point, 96, style),
@@ -224,29 +233,43 @@ mod tests {
     }
 
     #[test]
+    fn hovering_never_turns_a_shortcut_into_a_close_target() {
+        let style = crate::settings::Settings::default().list_style();
+        let mut switcher = switcher_with_tasks(15);
+        assert!(switcher.select_visible_position(12));
+        let start = switcher.visible_range(6).start;
+        let y = 95 + i32::try_from(11 - start).unwrap_or_default() * 66;
+        let mut hit = |x| hit_test_pixels(&mut switcher, (1136, 468), (x, y), 96, style);
+        for x in 455..476 {
+            assert_eq!(hit(x), Some(Task(12)));
+        }
+        assert_eq!(hit(432), Some(CloseButton(12)));
+    }
+
+    #[test]
     fn hit_test_prioritizes_only_the_selected_rows_close_button() {
         let mut switcher = switcher_with_tasks(3);
 
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 49.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 600.0, 365.0, 95.0, false),
             Some(TaskListHit::CloseButton(1))
         );
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 375.0, 49.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 600.0, 315.0, 95.0, false),
             Some(TaskListHit::Task(1))
         );
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 113.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 600.0, 365.0, 161.0, false),
             Some(TaskListHit::Task(2))
         );
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 81.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 600.0, 365.0, 128.0, false),
             None
         );
 
         assert!(switcher.select_visible_position(2));
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 113.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 600.0, 365.0, 161.0, false),
             Some(TaskListHit::CloseButton(2))
         );
     }
@@ -257,11 +280,11 @@ mod tests {
         assert!(switcher.select_visible_position(8));
 
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 168.0, 390.0, 113.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 210.0, 365.0, 161.0, false),
             Some(TaskListHit::CloseButton(8))
         );
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 168.0, 390.0, 49.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 210.0, 365.0, 95.0, false),
             Some(TaskListHit::Task(7))
         );
     }
@@ -271,289 +294,71 @@ mod tests {
         let mut switcher = switcher_with_tasks(10);
         assert!(switcher.select_visible_position(8));
 
-        let hit = hit_test_task_list(&mut switcher, 900.0, 168.0, 375.0, 49.0, false);
+        let hit = hit_test_task_list(&mut switcher, 900.0, 210.0, 315.0, 95.0, false);
         assert_eq!(hit, Some(TaskListHit::Task(7)));
         assert!(hit.is_some_and(|hit| switcher.select_visible_position(hit.position())));
 
         assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 168.0, 375.0, 49.0, false),
+            hit_test_task_list(&mut switcher, 900.0, 210.0, 315.0, 95.0, false),
             Some(TaskListHit::Task(7))
         );
     }
 
     #[test]
-    fn default_typed_search_maps_hidden_fractional_dpi_rows_to_mouse_hits() {
-        let defaults = Settings::default();
-        assert!(defaults.appearance.compact_list);
-        assert!(defaults.general.typed_search);
-
-        let mut switcher = scrolled_switcher();
-        assert_hits_at_fractional_dpi(
-            &mut switcher,
-            true,
-            &[
-                ((22, 50), None),
-                ((23, 50), Some(Task(7))),
-                ((303, 50), Some(Task(7))),
-                ((304, 50), None),
-                ((100, 22), None),
-                ((100, 23), Some(Task(7))),
-                ((100, 77), Some(Task(7))),
-                ((100, 78), None),
-                ((100, 79), None),
-                ((100, 80), Some(Task(8))),
-                ((100, 134), Some(Task(8))),
-                ((100, 135), None),
-                ((100, 209), None),
-                ((263, 110), Some(Task(8))),
-                ((264, 110), Some(CloseButton(8))),
-                ((293, 110), Some(CloseButton(8))),
-                ((294, 110), Some(Task(8))),
-                ((280, 92), Some(Task(8))),
-                ((280, 93), Some(CloseButton(8))),
-                ((280, 122), Some(CloseButton(8))),
-                ((280, 123), Some(Task(8))),
-                ((280, 50), Some(Task(7))),
-            ],
-        );
-
-        assert_eq!(
-            hit_at_fractional_dpi(&mut switcher, true, (100, 50)),
-            Some(Task(7))
-        );
-        assert!(switcher.select_visible_position(7));
-        assert_hits_at_fractional_dpi(
-            &mut switcher,
-            true,
-            &[
-                ((100, 23), Some(Task(7))),
-                ((100, 77), Some(Task(7))),
-                ((100, 78), None),
-                ((100, 80), Some(Task(8))),
-                ((100, 134), Some(Task(8))),
-                ((100, 135), None),
-                ((280, 34), Some(Task(7))),
-                ((280, 35), Some(CloseButton(7))),
-                ((280, 64), Some(CloseButton(7))),
-                ((280, 65), Some(Task(7))),
-                ((280, 110), Some(Task(8))),
-            ],
-        );
-    }
-
-    #[test]
-    fn normal_list_maps_fractional_dpi_pixels_to_the_row_drawn_there() {
-        let mut switcher = scrolled_switcher();
-        assert_hits_at_fractional_dpi(
-            &mut switcher,
-            false,
-            &[
-                ((24, 50), None),
-                ((25, 50), Some(Task(7))),
-                ((517, 50), Some(Task(7))),
-                ((518, 50), None),
-                ((100, 24), None),
-                ((100, 25), Some(Task(7))),
-                ((100, 97), Some(Task(7))),
-                ((100, 98), None),
-                ((100, 104), None),
-                ((100, 105), Some(Task(8))),
-                ((100, 177), Some(Task(8))),
-                ((100, 178), None),
-                ((100, 209), None),
-                ((470, 140), Some(Task(8))),
-                ((471, 140), Some(CloseButton(8))),
-                ((507, 140), Some(CloseButton(8))),
-                ((508, 140), Some(Task(8))),
-                ((490, 122), Some(Task(8))),
-                ((490, 123), Some(CloseButton(8))),
-                ((490, 159), Some(CloseButton(8))),
-                ((490, 160), Some(Task(8))),
-                ((490, 60), Some(Task(7))),
-            ],
-        );
-
-        assert_eq!(
-            hit_at_fractional_dpi(&mut switcher, false, (100, 50)),
-            Some(Task(7))
-        );
-        assert!(switcher.select_visible_position(7));
-        assert_hits_at_fractional_dpi(
-            &mut switcher,
-            false,
-            &[
-                ((100, 25), Some(Task(7))),
-                ((100, 97), Some(Task(7))),
-                ((100, 98), None),
-                ((100, 105), Some(Task(8))),
-                ((100, 177), Some(Task(8))),
-                ((100, 178), None),
-                ((490, 42), Some(Task(7))),
-                ((490, 43), Some(CloseButton(7))),
-                ((490, 79), Some(CloseButton(7))),
-                ((490, 80), Some(Task(7))),
-                ((490, 140), Some(Task(8))),
-            ],
-        );
-    }
-
-    #[test]
-    fn hidden_typed_search_and_close_button_share_no_box_geometry() {
-        let mut switcher = switcher_with_tasks(3);
-
-        assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 49.0, false),
-            Some(TaskListHit::CloseButton(1))
-        );
-        assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 81.0, false),
-            None
-        );
-    }
-
-    #[test]
     #[allow(
-        clippy::cast_possible_truncation,
         clippy::cast_precision_loss,
-        reason = "fixture coordinates are small positive physical pixels"
+        clippy::cast_possible_truncation,
+        reason = "screen coordinates are bounded"
     )]
-    fn footer_shrinks_only_the_bottom_of_the_clickable_list_at_each_dpi() {
-        for compact in [false, true] {
-            for dpi in [96, 120, 144, 168, 192, 288] {
-                let scale = layout_scale(dpi);
-                let layout = for_compact_list(compact);
-                let full_height = 2.0 * layout.outer_padding
-                    + 10.0 * layout.row_height
-                    + 9.0 * layout.row_gap
-                    + 2.0;
-                let client = (1_260, (full_height * scale).round() as i32);
-                let height = client.1 as f32 / scale;
-                let idle_rows = layout.visible_row_count(height);
-                let active_rows = layout.visible_row_count(list_height(height, layout, true));
-                assert!(active_rows < idle_rows);
-                let point = |row| {
-                    let bounds = layout.row_bounds(row, 300.0);
-                    (
-                        ((layout.outer_padding + 10.0) * scale).round() as i32,
-                        (f32::midpoint(bounds.top, bounds.bottom) * scale).round() as i32,
-                    )
-                };
-                let mut switcher = switcher_with_tasks(30);
-                assert_eq!(
-                    hit_test_pixels(&mut switcher, client, point(0), dpi, style(compact)),
-                    Some(Task(1))
-                );
-                switcher.append_filter_character('a'); // Every fixture task matches.
-                for row in 0..active_rows {
-                    assert_eq!(
-                        hit_test_pixels(&mut switcher, client, point(row), dpi, style(compact)),
-                        Some(Task(row + 1))
-                    );
+    fn drawn_rows_match_hits_across_search_density_zoom_and_fractional_dpi() {
+        for dpi in [96, 120, 144, 168, 192] {
+            for scale in crate::settings::ListScale::ALL {
+                for compact in [true, false] {
+                    for count in [5, 6, 15, 30] {
+                        for search in [false, true] {
+                            let style = ListStyle {
+                                numbers: false,
+                                compact,
+                                scale,
+                                search,
+                                preview: true,
+                            };
+                            let client = (1420, 585);
+                            let layout = style.resolve(dpi, client).for_tasks(count, client.1);
+                            let zoom = layout.scale();
+                            let width = layout.list_width(client.0 as f32 / zoom, zoom);
+                            let mut switcher = switcher_with_tasks(count);
+                            if search {
+                                switcher.append_filter_character('t');
+                            }
+                            assert!(switcher.select_visible_position(count));
+                            let range = switcher.visible_range(layout.visible_rows(client.1));
+                            assert!(range.contains(&(count - 1)));
+                            for (index, position) in range.enumerate() {
+                                let row = layout.row_bounds(index, width);
+                                let close = layout.close_button_bounds(row);
+                                let y = (f32::midpoint(row.top, row.bottom) * zoom) as i32;
+                                let x = (f32::midpoint(close.left, close.right) * zoom) as i32;
+                                let mut hit = |x, y| {
+                                    hit_test_pixels(&mut switcher, client, (x, y), dpi, style)
+                                };
+                                assert_eq!(hit(110, y), Some(Task(position + 1)));
+                                let expected = if position + 1 == count {
+                                    CloseButton(count)
+                                } else {
+                                    Task(position + 1)
+                                };
+                                assert_eq!(hit(x, y), Some(expected));
+                                assert_eq!(hit(x, (row.bottom * zoom).ceil() as i32), None);
+                                if search {
+                                    assert_eq!(hit(x, (32.0 * zoom) as i32), None);
+                                }
+                            }
+                        }
+                    }
                 }
-                assert_eq!(
-                    hit_test_pixels(
-                        &mut switcher,
-                        client,
-                        point(active_rows),
-                        dpi,
-                        style(compact)
-                    ),
-                    None,
-                    "a row displaced by the footer must not retain a hit target"
-                );
-                assert_eq!(
-                    hit_test_pixels(
-                        &mut switcher,
-                        client,
-                        (
-                            point(0).0,
-                            client.1 - (layout.outer_padding * scale) as i32 - 16
-                        ),
-                        dpi,
-                        style(compact),
-                    ),
-                    None,
-                    "the footer must never activate a window behind it"
-                );
-                switcher.backspace_filter();
-                assert_eq!(
-                    hit_test_pixels(
-                        &mut switcher,
-                        client,
-                        point(idle_rows - 1),
-                        dpi,
-                        style(compact)
-                    ),
-                    Some(Task(idle_rows))
-                );
             }
         }
-    }
-
-    #[test]
-    fn typed_filtering_uses_hidden_geometry_for_mouse_hit_testing() {
-        let defaults = Settings::default();
-        assert!(defaults.general.typed_search);
-        let mut switcher = Switcher::default();
-        switcher.set_tasks([
-            SwitchTask::new(1, 1, "Editor", "editor"),
-            SwitchTask::new(2, 2, "Browser", "browser"),
-        ]);
-        switcher.append_filter_character('b');
-
-        assert_eq!(switcher.visible_task_count(), 1);
-        assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 49.0, false),
-            Some(TaskListHit::CloseButton(1))
-        );
-        assert_eq!(
-            hit_test_task_list(&mut switcher, 900.0, 600.0, 390.0, 99.0, false),
-            None
-        );
-    }
-
-    #[test]
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the known positive test coordinates fit inside the fixed i32 client rectangle"
-    )]
-    fn dpi_192_caps_presentation_and_keeps_close_hit_aligned_with_glyph() {
-        const WINDOW_DPI: u32 = 192;
-        let scale = layout_scale(WINDOW_DPI);
-        assert_eq!(layout_dpi(WINDOW_DPI), 168);
-        assert_near(scale, 1.75);
-
-        let layout = for_compact_list(false);
-        let row_bounds = layout.row_bounds(0, layout.list_width(900.0, scale));
-        let hit_target = layout.close_button_bounds(row_bounds);
-        let glyph = close_glyph_geometry(hit_target, false, scale);
-        let center_x = f32::midpoint(hit_target.left, hit_target.right);
-        let center_y = f32::midpoint(hit_target.top, hit_target.bottom);
-        assert_near(hit_target.right - hit_target.left, 30.0);
-        assert_near((glyph.bounds.right - glyph.bounds.left) * scale, 18.0);
-        assert_near(
-            f32::midpoint(glyph.bounds.left, glyph.bounds.right) * scale,
-            center_x * scale,
-        );
-        assert_near(
-            f32::midpoint(glyph.bounds.top, glyph.bounds.bottom) * scale,
-            center_y * scale,
-        );
-
-        let mut switcher = switcher_with_tasks(3);
-        assert_eq!(
-            hit_test_pixels(
-                &mut switcher,
-                (1_575, 900),
-                (
-                    (center_x * scale).round() as i32,
-                    (center_y * scale).round() as i32,
-                ),
-                WINDOW_DPI,
-                style(false),
-            ),
-            Some(TaskListHit::CloseButton(1))
-        );
     }
 
     #[test]
@@ -562,7 +367,7 @@ mod tests {
         assert!(switcher.select_visible_position(8));
         assert_eq!(switcher.visible_range(2), 6..8);
 
-        let hit = hit_test_task_list(&mut switcher, 900.0, 168.0, 375.0, 49.0, false);
+        let hit = hit_test_task_list(&mut switcher, 900.0, 210.0, 315.0, 95.0, false);
         assert_eq!(hit, Some(TaskListHit::Task(7)));
         assert!(hit.is_some_and(|hit| switcher.select_visible_position(hit.position())));
         assert_eq!(switcher.visible_range(2), 6..8);
@@ -597,39 +402,5 @@ mod tests {
             )
         }));
         switcher
-    }
-
-    /// Ten tasks with the eighth selected, in a 1125 by 210 pixel client at 120 DPI: 900 by 168
-    /// logical pixels, which fit two rows, the seventh and eighth task.
-    fn scrolled_switcher() -> Switcher {
-        let mut switcher = switcher_with_tasks(10);
-        assert!(switcher.select_visible_position(8));
-        switcher
-    }
-
-    fn hit_at_fractional_dpi(
-        switcher: &mut Switcher,
-        compact_list: bool,
-        pixel: (i32, i32),
-    ) -> Option<TaskListHit> {
-        hit_test_pixels(switcher, (1_125, 210), pixel, 120, style(compact_list))
-    }
-
-    fn assert_hits_at_fractional_dpi(
-        switcher: &mut Switcher,
-        compact_list: bool,
-        expected: &[((i32, i32), Option<TaskListHit>)],
-    ) {
-        for &(pixel, hit) in expected {
-            assert_eq!(
-                hit_at_fractional_dpi(switcher, compact_list, pixel),
-                hit,
-                "unexpected hit at physical pixel {pixel:?}"
-            );
-        }
-    }
-
-    fn assert_near(actual: f32, expected: f32) {
-        assert!((actual - expected).abs() < 0.001);
     }
 }

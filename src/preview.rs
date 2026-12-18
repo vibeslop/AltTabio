@@ -82,7 +82,6 @@ impl DwmPreview {
 
         let width = client.right.saturating_sub(client.left);
         let height = client.bottom.saturating_sub(client.top);
-        let padding = (width.min(height) / 32).max(12);
         let window_dpi = unsafe {
             // SAFETY: destination is the live overlay window and the call returns a scalar DPI.
             GetDpiForWindow(self.destination)
@@ -91,13 +90,14 @@ impl DwmPreview {
         let scale = layout.scale();
         let logical_width = width as f32 / scale;
         let list_right = (layout.list_width(logical_width, scale) * scale).round() as i32;
+        let padding = (layout.outer_padding * scale).round() as i32;
         let host = RECT {
-            left: list_right + (padding * 2),
+            left: list_right + (20.0 * scale).round() as i32,
             top: padding,
             right: width - padding,
             bottom: height - padding,
         };
-        let border_width = (scale.round() as i32).max(1);
+        let border_width = 1;
         let content_host = inset_rectangle(host, border_width);
         let placement = if self.full_desktop {
             desktop_preview_layout(self.source, content_host, source_size.cx, source_size.cy)
@@ -135,7 +135,11 @@ impl DwmPreview {
             // update call.
             DwmUpdateThumbnailProperties(thumbnail, &raw const properties)?;
         }
-        self.frame = preview_background_frame(placement, self.full_desktop, border_width, host);
+        self.frame = Some(outset_rectangle(
+            placement.frame_content,
+            border_width,
+            host,
+        ));
         Ok(())
     }
 
@@ -250,15 +254,6 @@ fn outset_rectangle(rectangle: RECT, amount: i32, bounds: RECT) -> RECT {
         right: rectangle.right.saturating_add(amount).min(bounds.right),
         bottom: rectangle.bottom.saturating_add(amount).min(bounds.bottom),
     }
-}
-
-fn preview_background_frame(
-    placement: PreviewPlacement,
-    full_desktop: bool,
-    border_width: i32,
-    host: RECT,
-) -> Option<RECT> {
-    full_desktop.then(|| outset_rectangle(placement.frame_content, border_width, host))
 }
 
 fn source_window_bounds(source: HWND) -> Option<RECT> {
@@ -455,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn only_full_desktop_preview_includes_a_background_frame() {
+    fn preview_frame_surrounds_the_fitted_content() {
         let host = RECT {
             left: 100,
             top: 50,
@@ -480,7 +475,7 @@ mod tests {
         );
 
         assert_eq!(
-            preview_background_frame(placement, true, 2, host),
+            Some(outset_rectangle(placement.frame_content, 2, host)),
             Some(RECT {
                 left: 118,
                 top: 178,
@@ -488,6 +483,5 @@ mod tests {
                 bottom: 722,
             })
         );
-        assert_eq!(preview_background_frame(placement, false, 2, host), None);
     }
 }

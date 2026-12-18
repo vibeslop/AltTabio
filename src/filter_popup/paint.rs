@@ -5,12 +5,12 @@ use alttabio::theme::{ResolvedTheme, Rgb8};
 use std::cell::{Cell, RefCell};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget,
-    ID2D1Factory, ID2D1SolidColorBrush,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory,
+    ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -43,7 +43,7 @@ impl Painter {
         };
         Ok(Self {
             factory,
-            query_format: text_format(&write, 15.0)?,
+            query_format: text_format(&write, 16.0)?,
             write,
             target: None,
             surface: None,
@@ -124,15 +124,13 @@ impl Painter {
         let width = surface.size.cx as f32 / factor;
         let height = surface.size.cy as f32 / factor;
         let palette = theme.palette();
-        let (fill, edge, text, secondary, selected) = unsafe {
+        let (text, secondary, selected) = unsafe {
             // SAFETY: all colors remain valid for their synchronous creation calls and the
             // brushes belong to this live target. The field and its text are fully opaque.
             (
-                target.CreateSolidColorBrush(&color(palette.filter_background, 1.0), None)?,
-                target.CreateSolidColorBrush(&color(palette.window_border, 0.35), None)?,
                 target.CreateSolidColorBrush(&color(palette.primary, 1.0), None)?,
                 target.CreateSolidColorBrush(&color(palette.secondary, 1.0), None)?,
-                target.CreateSolidColorBrush(&color(palette.selected, 1.0), None)?,
+                target.CreateSolidColorBrush(&color(palette.query_selection, 1.0), None)?,
             )
         };
         let run = TextRun::new(
@@ -144,24 +142,11 @@ impl Painter {
             self.scroll.get(),
         )?;
         self.scroll.set(run.scroll);
-        let field = D2D1_ROUNDED_RECT {
-            rect: D2D_RECT_F {
-                left: 0.5,
-                top: 0.5,
-                right: width - 0.5,
-                bottom: height - 0.5,
-            },
-            radiusX: 6.0,
-            radiusY: 6.0,
-        };
         unsafe {
             // SAFETY: every COM resource and stack rectangle stays live on this UI thread. No
             // fallible calls or early returns occur between BeginDraw and EndDraw below.
             target.BeginDraw();
-            target.Clear(Some(&D2D1_COLOR_F::default()));
-            target.FillRoundedRectangle(&raw const field, &fill);
-            target.DrawRoundedRectangle(&raw const field, &edge, 1.0, None);
-            draw_search_glyph(target, &secondary, height);
+            target.Clear(Some(&color(palette.background, 1.0)));
             run.draw(target, &text, &selected);
             draw_clear_glyph(target, &secondary, width, height);
             target.EndDraw(None, None)?;
@@ -193,30 +178,6 @@ impl Painter {
         let mut editor = QueryText::default();
         editor.insert(query);
         self.draw_editor(&editor, width, height, dpi, theme)
-    }
-}
-
-fn draw_search_glyph(target: &ID2D1DCRenderTarget, brush: &ID2D1SolidColorBrush, height: f32) {
-    let center = height / 2.0 - 1.0;
-    unsafe {
-        // SAFETY: the caller holds BeginDraw/EndDraw for this live target and its brush.
-        target.DrawEllipse(
-            &D2D1_ELLIPSE {
-                point: Vector2::new(15.0, center),
-                radiusX: 4.0,
-                radiusY: 4.0,
-            },
-            brush,
-            1.3,
-            None,
-        );
-        target.DrawLine(
-            Vector2::new(18.0, center + 3.0),
-            Vector2::new(22.0, center + 7.0),
-            brush,
-            1.3,
-            None,
-        );
     }
 }
 
@@ -280,15 +241,15 @@ mod tests {
     use crate::win32::ComApartment;
 
     #[test]
-    fn field_is_opaque_in_both_themes_with_only_its_rounded_corners_transparent() -> Result<()> {
+    fn query_blends_into_the_opaque_header_in_both_themes() -> Result<()> {
         let _apartment = ComApartment::initialize()?;
         let mut painter = Painter::new()?;
         for theme in [ResolvedTheme::Light, ResolvedTheme::Dark] {
             let surface = painter.draw("firefox", 240, 32, 96, theme)?;
             let pixels = surface.pixels();
-            assert_eq!(pixels[3], 0, "rounded corner must be transparent");
+            assert_eq!(pixels[3], 255);
             let plain_background = (10 * 240 + 190) * 4;
-            let background = theme.palette().filter_background;
+            let background = theme.palette().background;
             assert_eq!(
                 &pixels[plain_background..plain_background + 4],
                 &[background.blue, background.green, background.red, 255]
@@ -321,13 +282,13 @@ mod tests {
         let pixels = painter
             .draw_editor(&editor, 240, 36, 96, ResolvedTheme::Dark)?
             .pixels();
-        let selected = ResolvedTheme::Dark.palette().selected;
+        let selected = ResolvedTheme::Dark.palette().query_selection;
         assert!(
             pixels
                 .chunks_exact(4)
                 .any(|pixel| pixel == [selected.blue, selected.green, selected.red, 255])
         );
-        assert_eq!(painter.hit_test(32, 96)?, 0);
+        assert_eq!(painter.hit_test(12, 96)?, 0);
         editor.reset(&"long prefix ".repeat(30));
         let _surface = painter.draw_editor(&editor, 240, 36, 96, ResolvedTheme::Dark)?;
         editor.reset("x");

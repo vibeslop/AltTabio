@@ -283,7 +283,12 @@ impl App {
             self.handle_clipboard_command(command);
             return;
         }
-        let effect = self.session.handle_input(action);
+        let effect = if matches!(action, InputAction::NumberKey { .. }) {
+            let rows = self.viewport_rows();
+            self.session.handle_viewport_input(action, rows)
+        } else {
+            self.session.handle_input(action)
+        };
         match effect {
             SwitcherEffect::None => {}
             SwitcherEffect::Open { selection_delta } => self.show_overlay(selection_delta),
@@ -321,12 +326,16 @@ impl App {
             return;
         }
         if let Some(action) = overlay_key_action(event) {
-            if self.session.filter_visible()
-                && matches!(action, InputAction::ActivateVisiblePosition(_))
-            {
-                return;
+            if let InputAction::ActivateVisiblePosition(position) = action {
+                if !self.session.filter_visible() {
+                    self.handle_input_action(InputAction::NumberKey {
+                        position,
+                        text: None,
+                    });
+                }
+            } else {
+                self.handle_input_action(action);
             }
-            self.handle_input_action(action);
         }
     }
 

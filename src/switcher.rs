@@ -29,6 +29,48 @@ impl SwitchTask {
     }
 
     #[must_use]
+    pub fn app_name(&self) -> &str {
+        let stem = &self.process_name;
+        for (executable, name) in [
+            ("mspaint", "Paint"),
+            ("explorer", "File Explorer"),
+            ("notepad", "Notepad"),
+            ("firefox", "Firefox"),
+            ("chrome", "Google Chrome"),
+            ("msedge", "Microsoft Edge"),
+            ("code", "Visual Studio Code"),
+            ("zed", "Zed"),
+            ("WindowsTerminal", "Windows Terminal"),
+            ("CalculatorApp", "Calculator"),
+        ] {
+            if stem.eq_ignore_ascii_case(executable) {
+                return name;
+            }
+        }
+        stem
+    }
+
+    /// Only remove suffixes that will appear again immediately underneath the title.
+    #[must_use]
+    pub fn row_labels(&self, show_app_names: bool) -> (&str, Option<&str>) {
+        let app = self.app_name();
+        if !show_app_names || app.is_empty() || self.title.eq_ignore_ascii_case(app) {
+            return (&self.title, None);
+        }
+        let title = self
+            .title
+            .strip_suffix(app)
+            .and_then(|prefix| {
+                prefix
+                    .strip_suffix(" - ")
+                    .or_else(|| prefix.strip_suffix(" — "))
+            })
+            .filter(|title| !title.is_empty())
+            .unwrap_or(&self.title);
+        (title, Some(app))
+    }
+
+    #[must_use]
     pub const fn with_icon_handle(mut self, icon_handle: isize) -> Self {
         self.icon_handle = icon_handle;
         self
@@ -390,6 +432,21 @@ impl SwitcherSession {
     }
 
     #[must_use]
+    pub fn handle_viewport_input(&mut self, action: InputAction, rows: usize) -> SwitcherEffect {
+        let action = match action {
+            InputAction::NumberKey { position, text } if !self.filter_visible() => {
+                let start = self.switcher.visible_range(rows).start;
+                InputAction::NumberKey {
+                    position: start.saturating_add(position),
+                    text,
+                }
+            }
+            other => other,
+        };
+        self.handle_input(action)
+    }
+
+    #[must_use]
     pub fn handle_input(&mut self, action: InputAction) -> SwitcherEffect {
         if self.context_menu_open() {
             return SwitcherEffect::None;
@@ -665,6 +722,11 @@ impl Switcher {
     }
 
     #[must_use]
+    pub fn task_count(&self) -> usize {
+        self.all_tasks.len()
+    }
+
+    #[must_use]
     pub fn visible_task_count(&self) -> usize {
         self.visible_indices.len()
     }
@@ -808,6 +870,7 @@ impl Switcher {
                 || task.number.to_string().contains(&normalized)
                 || task.title.to_lowercase().contains(&normalized)
                 || task.process_name.to_lowercase().contains(&normalized)
+                || task.app_name().to_lowercase().contains(&normalized)
             {
                 self.visible_indices.push(index);
             }
@@ -1626,6 +1689,47 @@ mod tests {
     }
 
     #[test]
+    fn row_labels_keep_document_names_and_hide_repeated_app_names() {
+        let paint = SwitchTask::new(1, 1, "Lisbon - Paint", "mspaint");
+        assert_eq!(paint.row_labels(true), ("Lisbon", Some("Paint")));
+        assert_eq!(paint.row_labels(false), ("Lisbon - Paint", None));
+        let folder = SwitchTask::new(2, 2, "My - Pictures - File Explorer", "explorer");
+        assert_eq!(
+            folder.row_labels(true),
+            ("My - Pictures", Some("File Explorer"))
+        );
+        let zed = SwitchTask::new(3, 3, "switcher.rs | AltTabio", "zed");
+        assert_eq!(
+            zed.row_labels(true),
+            ("switcher.rs | AltTabio", Some("Zed"))
+        );
+        let mut switcher = Switcher::default();
+        switcher.set_tasks([paint, folder, zed]);
+        switcher.set_filter("file explorer");
+        assert_eq!(switcher.selected_task().map(|t| t.window_handle), Some(2));
+    }
+
+    #[test]
+    fn numbers_follow_the_scrolled_viewport_and_search_still_accepts_digits() {
+        let mut session = long_list_session();
+        let _effect = session.handle_mouse_wheel(WheelBehavior::ScrollList, -360, 6);
+        let start = session.switcher().visible_range(6).start;
+        assert!(start > 0);
+        let key = InputAction::NumberKey {
+            position: 2,
+            text: Some('2'),
+        };
+        assert_eq!(
+            session.handle_viewport_input(key, 6),
+            SwitcherEffect::Activate(isize::try_from(start + 2).unwrap_or_default())
+        );
+        let mut session = long_list_session();
+        let _effect = session.handle_input(InputAction::AppendSearchCharacter('a'));
+        let _effect = session.handle_viewport_input(key, 6);
+        assert_eq!(session.switcher().filter(), "a2");
+    }
+
+    #[test]
     fn filter_matches_number_title_and_process_case_insensitively() {
         let mut switcher = Switcher::default();
         switcher.set_tasks(tasks());
@@ -1946,11 +2050,14 @@ mod tests {
         assert_eq!(session.switcher().visible_range(2), 4..6);
         let hit = hit_test_pixels(
             session.switcher_mut(),
-            (900, 168),
-            (100, 50),
+            (900, 210),
+            (100, 95),
             96,
             crate::overlay_layout::ListStyle {
+                numbers: false,
                 compact: false,
+                search: true,
+                preview: true,
                 scale: crate::settings::ListScale::Normal,
             },
         );

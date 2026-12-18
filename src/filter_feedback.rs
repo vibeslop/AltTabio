@@ -1,19 +1,38 @@
-//! The active query's footer and the task viewport above it.
+//! Geometry shared by the search prompt, native query editor and its mouse targets.
 
 use crate::dialog_layout::{Rect, scale};
 use crate::overlay_layout::OverlayLayout;
 
-pub const FOOTER_HEIGHT: f32 = 32.0;
-
-/// Keep the list's origin and row geometry fixed. Its existing bottom padding still holds the
-/// continuation chevron, immediately above the footer; the footer has its own bottom inset.
+/// Translate a case-insensitive match back to the original UTF-16 coordinates.
 #[must_use]
-pub fn list_height(client_height: f32, layout: OverlayLayout, filter_visible: bool) -> f32 {
-    if filter_visible {
-        (client_height - layout.outer_padding - FOOTER_HEIGHT).max(0.0)
-    } else {
-        client_height
+pub fn match_range(text: &str, query: &str) -> Option<std::ops::Range<u32>> {
+    let query = query.trim();
+    if query.is_empty() {
+        return None;
     }
+    let needle = query.to_lowercase();
+    let start = text.to_lowercase().find(&needle)?;
+    let mut bytes = 0;
+    let mut units = 0;
+    let mut first = None;
+    for c in text.chars() {
+        if bytes <= start {
+            first = Some(units);
+        }
+        bytes += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+        units += c.len_utf16();
+        if bytes >= start + needle.len() {
+            let first = first?;
+            return Some(u32::try_from(first).ok()?..u32::try_from(units).ok()?);
+        }
+    }
+    None
+}
+
+/// Reserve space for the localized keyboard hint only on wider lists.
+#[must_use]
+pub fn hint_width(width: f32) -> f32 {
+    if width >= 400.0 { 150.0 } else { 0.0 }
 }
 
 /// Place the editor entirely inside the panel, aligned with the task rows. Work-area edges do
@@ -27,20 +46,17 @@ pub fn list_height(client_height: f32, layout: OverlayLayout, filter_visible: bo
 pub fn popup_bounds(panel: Rect, layout: OverlayLayout) -> Option<Rect> {
     let dpi = u32::from(layout.dpi);
     let factor = layout.scale();
-    let padding = (layout.outer_padding * factor).round() as i32;
     let client_width = panel.width as f32 / factor;
-    let list_width = layout
-        .list_width(client_width, factor)
-        .min(client_width - layout.outer_padding);
-    let width = ((list_width - layout.outer_padding) * factor).round() as i32;
-    let height = (FOOTER_HEIGHT * factor).round() as i32;
-    let top = list_height(panel.height as f32 / factor, layout, true);
-    if width < scale(100, dpi) || top < layout.outer_padding {
+    let list_width = layout.list_width(client_width, factor);
+    let left = layout.text_left() - 12.0;
+    let width = ((list_width - left - hint_width(list_width)) * factor).round() as i32;
+    let height = scale(40, dpi);
+    if width < scale(100, dpi) || height > panel.height {
         return None;
     }
     Some(Rect::new(
-        panel.x.saturating_add(padding),
-        panel.y.saturating_add((top * factor).round() as i32),
+        panel.x.saturating_add((left * factor).round() as i32),
+        panel.y.saturating_add(scale(12, dpi)),
         width,
         height,
     ))
@@ -49,8 +65,18 @@ pub fn popup_bounds(panel: Rect, layout: OverlayLayout) -> Option<Rect> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::overlay_layout::{ListStyle, for_compact_list};
+    use crate::overlay_layout::ListStyle;
     use crate::overlay_window::overlay_bounds;
+
+    #[test]
+    fn search_highlights_original_utf16_spans_after_case_expansion() {
+        assert_eq!(match_range("🦀 AltTabio", "TAB"), Some(6..9));
+        assert_eq!(match_range("İstanbul", "stan"), Some(1..5));
+        assert_eq!(match_range("Документы", "  ДОК "), Some(0..3));
+        assert_eq!(match_range("文件", "件"), Some(1..2));
+        assert_eq!(match_range("A", "   "), None);
+        assert_eq!(match_range("A", "B"), None);
+    }
 
     #[test]
     fn an_active_query_never_becomes_an_invisible_filter() {
@@ -76,52 +102,35 @@ mod tests {
         clippy::cast_precision_loss,
         reason = "fixture rectangles are bounded monitor pixel coordinates"
     )]
-    fn footer_stays_inside_the_panel_below_rows_and_continuation_arrows() {
-        for work_area in [
-            Rect::new(0, 0, 1_920, 1_080),
-            Rect::new(-2_560, -120, 2_560, 1_400),
-            Rect::new(0, 0, 1_080, 1_920),
-        ] {
-            for dpi in [96, 120, 144, 168, 192, 288] {
-                for compact in [false, true] {
-                    let panel = overlay_bounds(work_area);
-                    let layout = ListStyle {
-                        compact,
-                        scale: crate::settings::ListScale::Normal,
+    fn editor_stays_above_every_hit_target_even_at_negative_monitor_origins() {
+        for dpi in [96, 120, 144, 168, 192] {
+            for compact in [false, true] {
+                for preview in [false, true] {
+                    for scale in crate::settings::ListScale::ALL {
+                        let panel = overlay_bounds(Rect::new(-1024, -720, 1024, 720), dpi, preview);
+                        let layout = ListStyle {
+                            numbers: false,
+                            compact,
+                            scale,
+                            preview,
+                            search: true,
+                        }
+                        .resolve(dpi, (panel.width, panel.height));
+                        let bounds = popup_bounds(panel, layout).unwrap_or_default();
+                        assert!(
+                            bounds.width > 0
+                                && bounds.x > panel.x
+                                && bounds.right() < panel.right()
+                        );
+                        let bottom = (bounds.bottom() - panel.y) as f32 / layout.scale();
+                        assert!(bottom < layout.list_top());
+                        assert_eq!(
+                            layout.visible_row_at(panel.height as f32 / layout.scale(), bottom),
+                            None
+                        );
                     }
-                    .resolve(dpi, (panel.width, panel.height));
-                    let bounds = popup_bounds(panel, layout);
-                    assert!(bounds.is_some());
-                    let Some(bounds) = bounds else { continue };
-                    assert!(panel.contains(bounds));
-                    let factor = layout.scale();
-                    let height = list_height(panel.height as f32 / factor, layout, true);
-                    let rows = layout.visible_row_count(height);
-                    assert!(rows <= layout.visible_row_count(panel.height as f32 / factor));
-                    let last_row = layout.row_bounds(rows - 1, 500.0);
-                    let arrows = layout.scroll_indicators(height, 500.0, 1..rows + 1, rows + 2);
-                    let Some(bottom_arrow) = arrows[1] else {
-                        panic!("hidden tasks below")
-                    };
-                    let footer_top = (bounds.y - panel.y) as f32 / factor;
-                    assert!(last_row.bottom < bottom_arrow.top - 0.75);
-                    assert!(bottom_arrow.bottom + 0.75 < footer_top);
-                    assert_eq!(layout.visible_row_at(height, footer_top + 16.0), None);
                 }
             }
-        }
-    }
-
-    #[test]
-    fn edge_pinned_panels_retain_the_footer_and_idle_lists_reclaim_its_space() {
-        for compact in [false, true] {
-            let panel = Rect::new(0, 0, 900, 600);
-            assert!(popup_bounds(panel, for_compact_list(compact)).is_some());
-            let layout = for_compact_list(compact);
-            assert!((list_height(600.0, layout, false) - 600.0).abs() < f32::EPSILON);
-            let active = list_height(600.0, layout, true);
-            assert!((active + layout.outer_padding + FOOTER_HEIGHT - 600.0).abs() < f32::EPSILON);
-            assert_eq!(layout.visible_row_count(list_height(20.0, layout, true)), 0);
         }
     }
 }

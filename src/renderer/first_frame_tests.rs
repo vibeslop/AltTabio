@@ -113,7 +113,11 @@ fn assert_complete_frame(
     switcher
         .refresh_tasks([SwitchTask::new(1, 1, "First frame", "Fixture")
             .with_icon_handle(fixture.icon.0 as isize)]);
-    let options = RenderOptions::from(appearance);
+    let settings = alttabio::settings::Settings {
+        appearance: appearance.clone(),
+        ..Default::default()
+    };
+    let options = RenderOptions::from(&settings);
     let mut renderer = Renderer::new(theme)?;
     let icons = crate::task_icon::TaskIcons::default();
     renderer.draw(
@@ -129,8 +133,11 @@ fn assert_complete_frame(
     unsafe { DwmFlush() }?;
     // SAFETY: the fixture owns the live test window.
     let dpi = unsafe { GetDpiForWindow(window) };
-    let layout = appearance.list_style().resolve(dpi, (640, 240));
-    let bounds = layout.icon_bounds(0, appearance.show_numbers, appearance.large_icons);
+    let layout = settings
+        .list_style()
+        .resolve(dpi, (640, 240))
+        .for_tasks(1, 240);
+    let bounds = layout.icon_bounds(0, appearance.large_icons);
     // SAFETY: the window is live; DPI is a scalar and the borrowed client DC is released below.
     let dc = unsafe { GetDC(Some(window)) };
     let scale = layout.scale();

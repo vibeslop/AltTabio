@@ -15,6 +15,8 @@ cargo build --release --quiet
 
 The release executable must be written to this checkout's `target\release\AltTabio.exe`; override `CARGO_TARGET_DIR` if it points elsewhere. `cargo run -- --preview` shows the overlay without installing global hooks.
 
+Check the switcher over an open app in both themes. The panel is opaque so the desktop can’t change text contrast. Compare five windows with six, then filter the list. The preview should stay put, and typing should leave the remaining rows at the same height. Scroll past the first page and check that each number opens the window beside it.
+
 ## Website download
 
 The [Website workflow](.github/workflows/pages.yml) builds `AltTabioSetup.exe` from the latest published Windows ZIP and its Minisign signature. It checks the embedded archive before deploying the site. The installer checks it again before extraction. The signature covers the ZIP. Windows can still show “Unknown publisher” for the installer.

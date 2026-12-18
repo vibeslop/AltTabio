@@ -26,6 +26,7 @@ messages! {
     ("Technical details", "Технические подробности", "技术详情"),
     ("Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.", "Не удалось отслеживать события окон: {error}\n\nОбновление списка окон в реальном времени и отслеживание режима передачи ввода в Удалённый рабочий стол отключены до перезапуска AltTabio.", "无法监视窗口事件：{error}\n\n窗口列表实时更新和远程桌面输入直通状态跟踪已禁用，直到重新启动 AltTabio。"),
     ("Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.", "Не удалось запустить надёжное обновление списка окон в реальном времени: {error}\n\nОтслеживание событий окон отключено.", "无法启动可靠的窗口列表实时更新：{error}\n\n窗口事件监视已禁用。"),
+    ("Enter to switch", "Enter для перехода", "按回车键切换"),
     ("No matching windows", "Нет подходящих окон", "没有匹配的窗口"),
     ("Settings", "Настройки", "设置"),
     ("AltTabio Settings", "Настройки AltTabio", "AltTabio 设置"),

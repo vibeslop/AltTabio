@@ -94,16 +94,14 @@ impl App {
             // SAFETY: the overlay HWND is live and the call returns a scalar DPI value.
             GetDpiForWindow(self.hwnd)
         };
-        let behavior = wheel_behavior_at_pixels(
-            client,
-            (point.x, point.y),
-            dpi,
-            self.settings.appearance.list_style(),
-        );
+        let behavior =
+            wheel_behavior_at_pixels(client, (point.x, point.y), dpi, self.settings.list_style());
         self.hover_selection
             .after_wheel((screen_point.x, screen_point.y));
-        let layout = self.settings.appearance.list_style().resolve(dpi, client);
-        let visible_rows = layout.visible_rows(client.1, self.session.filter_visible());
+        let layout = self.settings.list_style().resolve(dpi, client);
+        let visible_rows = layout
+            .for_tasks(self.session.switcher().task_count(), client.1)
+            .visible_rows(client.1);
         let effect = if gesture {
             self.session
                 .handle_gesture_wheel(behavior, delta, visible_rows)
@@ -179,7 +177,7 @@ impl App {
                 client,
                 (cursor.x, cursor.y),
                 dpi,
-                self.settings.appearance.list_style(),
+                self.settings.list_style(),
             )
         });
         if in_list {
@@ -257,8 +255,21 @@ impl App {
             client,
             mouse_coordinates(lparam),
             window_dpi,
-            self.settings.appearance.list_style(),
+            self.settings.list_style(),
         )
+    }
+
+    pub(super) fn viewport_rows(&mut self) -> usize {
+        let Some(client) = self.client_size() else {
+            return 0;
+        };
+        // SAFETY: the live overlay owns the current DPI.
+        let dpi = unsafe { GetDpiForWindow(self.hwnd) };
+        self.settings
+            .list_style()
+            .resolve(dpi, client)
+            .for_tasks(self.session.switcher().task_count(), client.1)
+            .visible_rows(client.1)
     }
 
     fn client_size(&mut self) -> Option<(i32, i32)> {

@@ -211,7 +211,10 @@ fn create_switch_task(
             index + 1,
             hwnd.0 as isize,
             &title,
-            process.executable_stem(),
+            icon_executable
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or_else(|| process.executable_stem()),
         )
         .with_process_identity(process.identity)
         .with_icon_handle(icons.resolve(hwnd, &icon_executable.to_string_lossy())),

@@ -1,10 +1,11 @@
 use super::App;
 use crate::preview::DwmPreview;
-use crate::win32::{monitor_info, native_rect, rect_from_native, work_area_near_cursor};
+use crate::win32::{monitor_info, monitor_near_cursor, native_rect, rect_from_native};
 use alttabio::dialog_layout::Rect;
 use alttabio::overlay_window::overlay_bounds;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromRect};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
 use windows::core::Result;
 
@@ -16,7 +17,15 @@ impl App {
         };
         if let Some(suggested) = suggested {
             let bounds = match monitor_work_area_from_rect(*suggested) {
-                Ok(work_area) => native_rect(overlay_bounds(work_area)),
+                Ok(work_area) => {
+                    // SAFETY: the live overlay has already received the new DPI.
+                    let dpi = unsafe { GetDpiForWindow(self.hwnd) };
+                    native_rect(overlay_bounds(
+                        work_area,
+                        dpi,
+                        self.settings.appearance.preview,
+                    ))
+                }
                 Err(error) => {
                     eprintln!("Could not resolve the monitor for the DPI change: {error}");
                     *suggested
@@ -47,7 +56,8 @@ impl App {
         if !self.is_visible() {
             return;
         }
-        if let Err(error) = position_on_cursor_monitor(self.hwnd) {
+        if let Err(error) = position_on_cursor_monitor(self.hwnd, self.settings.appearance.preview)
+        {
             eprintln!("Could not reposition the overlay after the display changed: {error}");
         }
         self.sync_content_size();
@@ -66,7 +76,7 @@ impl App {
             self.preview = Some(DwmPreview::new(
                 self.hwnd,
                 self.settings.appearance.full_desktop_preview,
-                self.settings.appearance.list_style(),
+                self.settings.list_style(),
             ));
         }
     }
@@ -99,8 +109,18 @@ impl App {
     }
 }
 
-pub(super) fn position_on_cursor_monitor(hwnd: HWND) -> Result<()> {
-    let bounds = native_rect(overlay_bounds(work_area_near_cursor()?));
+pub(super) fn position_on_cursor_monitor(hwnd: HWND, preview: bool) -> Result<()> {
+    let monitor = monitor_near_cursor()?;
+    let work_area = rect_from_native(monitor_info(monitor)?.rcWork);
+    let (mut dpi, mut vertical) = (96, 96);
+    // SAFETY: the monitor is borrowed and both outputs are writable for this call.
+    if unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi, &raw mut vertical) }
+        .is_err()
+    {
+        // SAFETY: the overlay is live on the UI thread.
+        dpi = unsafe { GetDpiForWindow(hwnd) };
+    }
+    let bounds = native_rect(overlay_bounds(work_area, dpi, preview));
     unsafe {
         // SAFETY: HWND is live; the calculated dimensions are within the selected work area.
         SetWindowPos(

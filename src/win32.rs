@@ -87,12 +87,6 @@ pub(crate) fn work_area_near_window(window: HWND) -> Result<Rect> {
     Ok(rect_from_native(monitor_info(monitor)?.rcWork))
 }
 
-pub(crate) fn work_area_near_cursor() -> Result<Rect> {
-    Ok(rect_from_native(
-        monitor_info(monitor_near_cursor()?)?.rcWork,
-    ))
-}
-
 pub(crate) const fn native_rect(rect: Rect) -> RECT {
     RECT {
         left: rect.x,

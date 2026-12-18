@@ -13,30 +13,38 @@ impl ResolvedTheme {
     pub const fn palette(self) -> ThemePalette {
         match self {
             Self::Light => ThemePalette {
-                background: Rgb8::new(243, 243, 243),
-                filter_background: Rgb8::new(255, 255, 255),
-                window_border: Rgb8::new(154, 154, 154),
-                preview_border: Rgb8::new(166, 166, 166),
-                selected: Rgb8::new(204, 228, 247),
-                close_hover: Rgb8::new(184, 216, 240),
-                close_pressed: Rgb8::new(160, 199, 230),
-                primary: Rgb8::new(26, 26, 26),
-                secondary: Rgb8::new(92, 92, 92),
-                number: Rgb8::new(51, 95, 135),
-                divider: Rgb8::new(208, 208, 208),
+                background: Rgb8::new(243, 246, 251),
+                window_border: Rgb8::new(195, 203, 216),
+                preview_border: Rgb8::new(199, 205, 214),
+                selected: Rgb8::new(7, 94, 179),
+                selected_title: Rgb8::new(255, 255, 255),
+                selected_detail: Rgb8::new(236, 245, 255),
+                close_hover: Rgb8::new(5, 77, 150),
+                close_pressed: Rgb8::new(7, 65, 123),
+                primary: Rgb8::new(22, 26, 32),
+                secondary: Rgb8::new(57, 73, 93),
+                shortcut: Rgb8::new(231, 236, 242),
+                selected_shortcut: Rgb8::new(6, 82, 159),
+                scroll: Rgb8::new(108, 124, 142),
+                accent: Rgb8::new(0, 75, 133),
+                query_selection: Rgb8::new(180, 216, 250),
             },
             Self::Dark => ThemePalette {
-                background: Rgb8::new(14, 16, 20),
-                filter_background: Rgb8::new(30, 34, 40),
-                window_border: Rgb8::new(97, 97, 100),
-                preview_border: Rgb8::new(107, 110, 117),
-                selected: Rgb8::new(46, 87, 148),
-                close_hover: Rgb8::new(64, 110, 173),
-                close_pressed: Rgb8::new(31, 61, 105),
-                primary: Rgb8::new(240, 242, 247),
-                secondary: Rgb8::new(153, 163, 179),
-                number: Rgb8::new(194, 209, 235),
-                divider: Rgb8::new(64, 71, 84),
+                background: Rgb8::new(34, 39, 49),
+                window_border: Rgb8::new(76, 81, 89),
+                preview_border: Rgb8::new(74, 78, 86),
+                selected: Rgb8::new(154, 216, 255),
+                selected_title: Rgb8::new(9, 29, 44),
+                selected_detail: Rgb8::new(29, 55, 73),
+                close_hover: Rgb8::new(185, 228, 255),
+                close_pressed: Rgb8::new(128, 196, 236),
+                primary: Rgb8::new(246, 247, 251),
+                secondary: Rgb8::new(217, 226, 239),
+                shortcut: Rgb8::new(49, 55, 65),
+                selected_shortcut: Rgb8::new(143, 202, 239),
+                scroll: Rgb8::new(142, 159, 177),
+                accent: Rgb8::new(168, 225, 255),
+                query_selection: Rgb8::new(52, 90, 124),
             },
         }
     }
@@ -59,16 +67,20 @@ impl Rgb8 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ThemePalette {
     pub background: Rgb8,
-    pub filter_background: Rgb8,
     pub window_border: Rgb8,
     pub preview_border: Rgb8,
     pub selected: Rgb8,
+    pub selected_title: Rgb8,
+    pub selected_detail: Rgb8,
     pub close_hover: Rgb8,
     pub close_pressed: Rgb8,
     pub primary: Rgb8,
     pub secondary: Rgb8,
-    pub number: Rgb8,
-    pub divider: Rgb8,
+    pub shortcut: Rgb8,
+    pub selected_shortcut: Rgb8,
+    pub scroll: Rgb8,
+    pub accent: Rgb8,
+    pub query_selection: Rgb8,
 }
 
 #[must_use]
@@ -109,33 +121,43 @@ mod tests {
     }
 
     #[test]
-    fn light_palette_is_complete_and_deterministic() {
-        assert_eq!(
+    fn opaque_switcher_pairs_keep_their_contrast_in_both_themes() {
+        fn luminance(rgb: Rgb8) -> f64 {
+            let channel = |byte| {
+                let x = f64::from(byte) / 255.0;
+                if x <= 0.04045 {
+                    x / 12.92
+                } else {
+                    ((x + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(rgb.red) + 0.7152 * channel(rgb.green) + 0.0722 * channel(rgb.blue)
+        }
+        let contrast = |a, b| {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        for p in [
             ResolvedTheme::Light.palette(),
-            ThemePalette {
-                background: Rgb8::new(243, 243, 243),
-                filter_background: Rgb8::new(255, 255, 255),
-                window_border: Rgb8::new(154, 154, 154),
-                preview_border: Rgb8::new(166, 166, 166),
-                selected: Rgb8::new(204, 228, 247),
-                close_hover: Rgb8::new(184, 216, 240),
-                close_pressed: Rgb8::new(160, 199, 230),
-                primary: Rgb8::new(26, 26, 26),
-                secondary: Rgb8::new(92, 92, 92),
-                number: Rgb8::new(51, 95, 135),
-                divider: Rgb8::new(208, 208, 208),
+            ResolvedTheme::Dark.palette(),
+        ] {
+            for (text, fill) in [
+                (p.primary, p.background),
+                (p.secondary, p.background),
+                (p.accent, p.background),
+                (p.primary, p.query_selection),
+                (p.secondary, p.shortcut),
+                (p.selected_title, p.selected),
+                (p.selected_detail, p.selected),
+                (p.selected_title, p.selected_shortcut),
+                (p.selected_title, p.close_hover),
+                (p.selected_title, p.close_pressed),
+            ] {
+                assert!(contrast(text, fill) >= 4.5, "{text:?} on {fill:?}");
             }
-        );
-    }
-
-    #[test]
-    fn dark_palette_preserves_the_established_switcher_colors() {
-        let palette = ResolvedTheme::Dark.palette();
-
-        assert_eq!(palette.background, Rgb8::new(14, 16, 20));
-        assert_eq!(palette.window_border, Rgb8::new(97, 97, 100));
-        assert_eq!(palette.selected, Rgb8::new(46, 87, 148));
-        assert_eq!(palette.primary, Rgb8::new(240, 242, 247));
-        assert_eq!(palette.divider, Rgb8::new(64, 71, 84));
+            for indicator in [p.scroll, p.selected] {
+                assert!(contrast(indicator, p.background) >= 3.0);
+            }
+        }
     }
 }

@@ -8,7 +8,7 @@ use crate::task_icon::TaskIcons;
 use alttabio::close_button::CloseButtonVisualState;
 use alttabio::failure_run::FailureRun;
 use alttabio::overlay_layout::{ListStyle, layout_dpi};
-use alttabio::settings::AppearanceSettings;
+use alttabio::settings::Settings;
 use alttabio::switcher::Switcher;
 use alttabio::theme::{ResolvedTheme, Rgb8};
 use canvas::Canvas;
@@ -23,9 +23,11 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
-    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_NO_WRAP,
-    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory,
+    IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Gdi::{COLOR_BACKGROUND, GetSysColor};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -34,6 +36,7 @@ use windows::core::{Result, w};
 
 pub struct Renderer {
     d2d_factory: ID2D1Factory,
+    write_factory: IDWriteFactory,
     roomy_text: TextFormats,
     compact_text: TextFormats,
     theme: ResolvedTheme,
@@ -45,6 +48,9 @@ pub struct Renderer {
 
 struct TextFormats {
     title: IDWriteTextFormat,
+    selected_title: IDWriteTextFormat,
+    search: IDWriteTextFormat,
+    hint: IDWriteTextFormat,
     detail: IDWriteTextFormat,
     number: IDWriteTextFormat,
 }
@@ -53,6 +59,7 @@ struct RenderResources {
     target: ID2D1HwndRenderTarget,
     metrics: RenderTargetMetrics,
     background_color: D2D1_COLOR_F,
+    compositor_border: bool,
     window_border_brush: ID2D1SolidColorBrush,
     preview_background_brush: ID2D1SolidColorBrush,
     preview_border_brush: ID2D1SolidColorBrush,
@@ -61,8 +68,12 @@ struct RenderResources {
     close_pressed_brush: ID2D1SolidColorBrush,
     primary_brush: ID2D1SolidColorBrush,
     secondary_brush: ID2D1SolidColorBrush,
-    number_brush: ID2D1SolidColorBrush,
-    divider_brush: ID2D1SolidColorBrush,
+    selected_title_brush: ID2D1SolidColorBrush,
+    selected_detail_brush: ID2D1SolidColorBrush,
+    selected_shortcut_brush: ID2D1SolidColorBrush,
+    shortcut_brush: ID2D1SolidColorBrush,
+    scroll_brush: ID2D1SolidColorBrush,
+    accent_brush: ID2D1SolidColorBrush,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -113,26 +124,20 @@ struct PreviewFrame {
 }
 
 #[derive(Clone, Copy)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "fields are the independent appearance switches consumed by one render pass"
-)]
 pub struct RenderOptions {
     visible_borders: bool,
-    show_numbers: bool,
     show_app_names: bool,
     style: ListStyle,
     large_icons: bool,
 }
 
-impl From<&AppearanceSettings> for RenderOptions {
-    fn from(settings: &AppearanceSettings) -> Self {
+impl From<&Settings> for RenderOptions {
+    fn from(settings: &Settings) -> Self {
         Self {
-            visible_borders: settings.visible_borders,
-            show_numbers: settings.show_numbers,
-            show_app_names: settings.show_app_names,
+            visible_borders: settings.appearance.visible_borders,
+            show_app_names: settings.appearance.show_app_names,
             style: settings.list_style(),
-            large_icons: settings.large_icons,
+            large_icons: settings.appearance.large_icons,
         }
     }
 }
@@ -149,11 +154,12 @@ impl Renderer {
             // windows-rs interface owns its reference count.
             DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED)
         }?;
-        let roomy_text = create_text_formats(&write_factory, 18.0, 12.0, 14.0)?;
-        let compact_text = create_text_formats(&write_factory, 15.0, 11.0, 12.0)?;
+        let roomy_text = create_text_formats(&write_factory, 15.0, 13.0, 12.0)?;
+        let compact_text = create_text_formats(&write_factory, 15.0, 12.0, 12.0)?;
 
         Ok(Self {
             d2d_factory,
+            write_factory,
             roomy_text,
             compact_text,
             theme,
@@ -228,12 +234,16 @@ impl Renderer {
             i32::try_from(metrics.pixel_width).unwrap_or(i32::MAX),
             i32::try_from(metrics.pixel_height).unwrap_or(i32::MAX),
         );
-        let layout = options.style.resolve(u32::from(metrics.dpi), client);
+        let layout = options
+            .style
+            .resolve(u32::from(metrics.dpi), client)
+            .for_tasks(switcher.task_count(), client.1);
         let dpi = f32::from(layout.dpi);
         // SAFETY: the live target belongs to this UI thread and drawing has not begun.
         unsafe { resources.target.SetDpi(dpi, dpi) };
         let scale = layout.scale();
         let canvas = Canvas {
+            write_factory: &self.write_factory,
             resources,
             text,
             layout,
@@ -325,6 +335,9 @@ impl Renderer {
         Ok(RenderResources {
             metrics,
             background_color: color_from_rgb8(palette.background),
+            compositor_border: alttabio::overlay_window::supports_window_frame_attributes(
+                crate::native_theme::current_windows_build().ok(),
+            ),
             window_border_brush: create_brush(&target, color_from_rgb8(palette.window_border))?,
             preview_background_brush: create_brush(&target, windows_desktop_color())?,
             preview_border_brush: create_brush(&target, color_from_rgb8(palette.preview_border))?,
@@ -333,8 +346,15 @@ impl Renderer {
             close_pressed_brush: create_brush(&target, color_from_rgb8(palette.close_pressed))?,
             primary_brush: create_brush(&target, color_from_rgb8(palette.primary))?,
             secondary_brush: create_brush(&target, color_from_rgb8(palette.secondary))?,
-            number_brush: create_brush(&target, color_from_rgb8(palette.number))?,
-            divider_brush: create_brush(&target, color_from_rgb8(palette.divider))?,
+            selected_title_brush: create_brush(&target, color_from_rgb8(palette.selected_title))?,
+            selected_detail_brush: create_brush(&target, color_from_rgb8(palette.selected_detail))?,
+            selected_shortcut_brush: create_brush(
+                &target,
+                color_from_rgb8(palette.selected_shortcut),
+            )?,
+            shortcut_brush: create_brush(&target, color_from_rgb8(palette.shortcut))?,
+            scroll_brush: create_brush(&target, color_from_rgb8(palette.scroll))?,
+            accent_brush: create_brush(&target, color_from_rgb8(palette.accent))?,
             target,
         })
     }
@@ -347,9 +367,42 @@ fn create_text_formats(
     number_size: f32,
 ) -> Result<TextFormats> {
     Ok(TextFormats {
-        title: create_text_format(factory, title_size, DWRITE_TEXT_ALIGNMENT_LEADING)?,
-        detail: create_text_format(factory, detail_size, DWRITE_TEXT_ALIGNMENT_LEADING)?,
-        number: create_text_format(factory, number_size, DWRITE_TEXT_ALIGNMENT_CENTER)?,
+        title: create_text_format(
+            factory,
+            title_size,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_FONT_WEIGHT_NORMAL,
+        )?,
+        selected_title: create_text_format(
+            factory,
+            title_size,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        )?,
+        search: create_text_format(
+            factory,
+            16.0,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_FONT_WEIGHT_NORMAL,
+        )?,
+        hint: create_text_format(
+            factory,
+            13.0,
+            DWRITE_TEXT_ALIGNMENT_TRAILING,
+            DWRITE_FONT_WEIGHT_NORMAL,
+        )?,
+        detail: create_text_format(
+            factory,
+            detail_size,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            DWRITE_FONT_WEIGHT_NORMAL,
+        )?,
+        number: create_text_format(
+            factory,
+            number_size,
+            DWRITE_TEXT_ALIGNMENT_CENTER,
+            DWRITE_FONT_WEIGHT_SEMI_BOLD,
+        )?,
     })
 }
 
@@ -357,6 +410,7 @@ fn create_text_format(
     factory: &IDWriteFactory,
     size: f32,
     alignment: DWRITE_TEXT_ALIGNMENT,
+    weight: DWRITE_FONT_WEIGHT,
 ) -> Result<IDWriteTextFormat> {
     let format = unsafe {
         // SAFETY: both string arguments are static null-terminated UTF-16 strings and the returned
@@ -364,7 +418,7 @@ fn create_text_format(
         factory.CreateTextFormat(
             w!("Segoe UI Variable Text"),
             None,
-            DWRITE_FONT_WEIGHT_NORMAL,
+            weight,
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
             size,
@@ -376,6 +430,12 @@ fn create_text_format(
         format.SetTextAlignment(alignment)?;
         format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
         format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        let sign = factory.CreateEllipsisTrimmingSign(&format)?;
+        let trimming = DWRITE_TRIMMING {
+            granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+            ..Default::default()
+        };
+        format.SetTrimming(&raw const trimming, &sign)?;
     }
     Ok(format)
 }

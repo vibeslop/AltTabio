@@ -8,7 +8,7 @@ use alttabio::theme::ResolvedTheme;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+    DWMWINDOWATTRIBUTE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows::core::Result;
 
@@ -37,6 +37,14 @@ pub(super) fn apply_window_appearance(
     visible_borders: bool,
     theme: ResolvedTheme,
 ) -> Result<()> {
+    let margins = windows::Win32::UI::Controls::MARGINS {
+        cyTopHeight: 1,
+        ..Default::default()
+    };
+    // SAFETY: the live top-level overlay owns its frame and the margins outlive the call.
+    if let Err(error) = unsafe { DwmExtendFrameIntoClientArea(hwnd, &raw const margins) } {
+        eprintln!("Could not enable the switcher shadow: {error}");
+    }
     apply_window_appearance_with(
         current_windows_build().ok(),
         visible_borders,

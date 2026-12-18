@@ -27,10 +27,12 @@ impl OverlayFocus {
 }
 
 #[must_use]
-pub const fn overlay_bounds(work_area: Rect) -> Rect {
+pub fn overlay_bounds(work_area: Rect, dpi: u32, preview: bool) -> Rect {
+    let dpi = u32::from(crate::overlay_layout::layout_dpi(dpi));
+    let target = Size::new(if preview { 1136 } else { 502 }, 468).scaled(dpi);
     let size = Size::new(
-        work_area.width.saturating_mul(5) / 8,
-        work_area.height.saturating_mul(5) / 8,
+        target.width.min(work_area.width.saturating_mul(9) / 10),
+        target.height.min(work_area.height.saturating_mul(9) / 10),
     );
     let origin = work_area.centered(size);
     Rect::new(origin.x, origin.y, size.width, size.height)
@@ -158,11 +160,11 @@ mod tests {
     fn compositor_border_tracks_the_visible_borders_setting() {
         assert_eq!(
             compositor_border_color(true, ResolvedTheme::Dark),
-            Some(0x0064_6161)
+            Some(0x0059_514C)
         );
         assert_eq!(
             compositor_border_color(true, ResolvedTheme::Light),
-            Some(0x009A_9A9A)
+            Some(0x00D8_CBC3)
         );
         assert_eq!(compositor_border_color(false, ResolvedTheme::Dark), None);
     }
@@ -173,30 +175,27 @@ mod tests {
     }
 
     #[test]
-    fn dpi_change_keeps_overlay_relative_to_positive_secondary_monitor() {
-        let work_area = Rect::from_edges(1_920, 0, 4_480, 1_400);
-
+    fn overlay_fits_portrait_displays_and_stays_centered_on_secondary_monitors() {
+        for work in [
+            Rect::from_edges(1920, 0, 4480, 1400),
+            Rect::from_edges(0, 0, 1080, 1920),
+            Rect::from_edges(-2560, -120, 0, 1280),
+            Rect::new(0, 0, 1024, 720),
+        ] {
+            for dpi in [96, 120, 144, 168, 192] {
+                for preview in [false, true] {
+                    let r = overlay_bounds(work, dpi, preview);
+                    assert!(r.width < work.width && r.height < work.height);
+                    assert_eq!(r.x, work.x + (work.width - r.width) / 2);
+                    assert_eq!(r.y, work.y + (work.height - r.height) / 2);
+                }
+            }
+        }
+        let desktop = Rect::new(0, 0, 1920, 1080);
         assert_eq!(
-            overlay_bounds(work_area),
-            Rect::from_edges(2_400, 262, 4_000, 1_137)
+            overlay_bounds(desktop, 96, true),
+            Rect::new(392, 306, 1136, 468)
         );
-    }
-
-    #[test]
-    fn portrait_topology_uses_current_work_area_instead_of_landscape_bounds() {
-        assert_eq!(
-            overlay_bounds(Rect::from_edges(0, 0, 1_080, 1_920)),
-            Rect::from_edges(202, 360, 877, 1_560)
-        );
-    }
-
-    #[test]
-    fn dpi_change_keeps_overlay_relative_to_negative_monitor_origin() {
-        let work_area = Rect::from_edges(-2_560, -120, 0, 1_280);
-
-        assert_eq!(
-            overlay_bounds(work_area),
-            Rect::from_edges(-2_080, 142, -480, 1_017)
-        );
+        assert_eq!(overlay_bounds(desktop, 96, false).width, 502);
     }
 }

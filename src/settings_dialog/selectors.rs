@@ -244,7 +244,7 @@ fn paint_theme_sample(dc: HDC, rect: RECT, theme: ResolvedTheme, dpi: u32) -> Re
         bottom: rect.top + scale(9, dpi),
     };
     fill_color(dc, row, rgb_color(palette.selected))?;
-    for (y, ink) in [(5, palette.primary), (13, palette.secondary)] {
+    for (y, ink) in [(5, palette.selected_title), (13, palette.secondary)] {
         fill_color(
             dc,
             RECT {

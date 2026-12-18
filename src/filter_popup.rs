@@ -435,8 +435,11 @@ mod tests {
 
     fn style(compact: bool) -> ListStyle {
         ListStyle {
+            numbers: false,
             compact,
             scale: alttabio::settings::ListScale::Normal,
+            search: true,
+            preview: true,
         }
     }
 

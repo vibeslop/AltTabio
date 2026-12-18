@@ -83,11 +83,7 @@ impl IconBitmaps {
             });
             match bitmap {
                 Ok(bitmap) => {
-                    let bounds = layout.icon_bounds(
-                        position - 1 - start,
-                        options.show_numbers,
-                        options.large_icons,
-                    );
+                    let bounds = layout.icon_bounds(position - 1 - start, options.large_icons);
                     let destination = D2D_RECT_F {
                         left: bounds.left,
                         top: bounds.top,
