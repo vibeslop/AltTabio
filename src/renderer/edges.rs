@@ -149,6 +149,8 @@ impl Layer {
     clippy::cast_sign_loss,
     reason = "bounded on-screen coordinates and clamped antialias coverage"
 )]
+/// Blend the translucent line against the panel once, so the app's own outline
+/// cannot darken the straight edges or show through the rounded corners.
 fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borders: bool) {
     let width = surface.size.cx as usize;
     let height = surface.size.cy as usize;
@@ -157,13 +159,16 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
     let palette = theme.palette();
     let bg = palette.background;
     let tint = palette.preview_border;
-    let alpha = if borders { palette.preview_alpha } else { 0 };
-    let premultiply = |v: u8| (f32::from(v) * f32::from(alpha) / 255.).round() as u8;
+    let tint_alpha = if borders { palette.preview_alpha } else { 0 };
+    let blend = |base: u8, ink: u8| {
+        (f32::from(base) + (f32::from(ink) - f32::from(base)) * f32::from(tint_alpha) / 255.)
+            .round() as u8
+    };
     let ring = [
-        premultiply(tint.blue),
-        premultiply(tint.green),
-        premultiply(tint.red),
-        alpha,
+        blend(bg.blue, tint.blue),
+        blend(bg.green, tint.green),
+        blend(bg.red, tint.red),
+        255,
     ];
     for line in pixels.chunks_exact_mut(width) {
         line[0] = ring;
@@ -182,14 +187,12 @@ fn paint_preview(surface: &mut Surface, radius: f32, theme: ResolvedTheme, borde
             let outside = (distance + 0.5).clamp(0., 1.);
             let alpha = (distance + 1.5).clamp(0., 1.);
             let channel = |base: u8, line: u8| {
-                let line = f32::from(base)
-                    + (f32::from(line) - f32::from(base)) * f32::from(ring[3]) / 255.;
-                (f32::from(base) * outside + line * (alpha - outside)).round() as u8
+                (f32::from(base) * outside + f32::from(line) * (alpha - outside)).round() as u8
             };
             let pixel = [
-                channel(bg.blue, tint.blue),
-                channel(bg.green, tint.green),
-                channel(bg.red, tint.red),
+                channel(bg.blue, ring[0]),
+                channel(bg.green, ring[1]),
+                channel(bg.red, ring[2]),
                 (255. * alpha).round() as u8,
             ];
             for row in [y, height - 1 - y] {
@@ -369,15 +372,21 @@ mod tests {
                     for i in [0, 159, 95 * 160, 96 * 160 - 1] {
                         assert_eq!(pixels[i], [bg.blue, bg.green, bg.red, 255]);
                     }
-                    assert_eq!(
-                        pixels[80][3],
-                        if borders {
-                            theme.palette().preview_alpha
-                        } else {
-                            0
-                        }
-                    );
+                    let line = match (theme, borders) {
+                        (_, false) => [bg.blue, bg.green, bg.red, 255],
+                        (ResolvedTheme::Dark, true) => [86, 78, 74, 255],
+                        (ResolvedTheme::Light, true) => [223, 216, 211, 255],
+                    };
+                    for row in pixels.chunks_exact(160) {
+                        assert_eq!(row[0][3], 255);
+                        assert!(row.iter().eq(row.iter().rev()));
+                    }
+                    assert!(pixels[..160].iter().all(|pixel| pixel[3] == 255));
+                    assert_eq!(&pixels[..160], &pixels[95 * 160..]);
+                    assert_eq!(pixels[80], line);
+                    assert_eq!(pixels[48 * 160], line);
                     assert_eq!(pixels[160 + 80], [0; 4]);
+                    assert_eq!(pixels[48 * 160 + 1], [0; 4]);
                     assert_eq!(pixels[48 * 160 + 80], [0; 4]);
                     assert!(pixels.iter().any(|p| p[3] > 0 && p[3] < 255));
                     assert!(pixels.iter().all(|p| p[..3].iter().all(|c| *c <= p[3])));

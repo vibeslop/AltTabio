@@ -97,7 +97,6 @@ impl DwmPreview {
             right: width - padding,
             bottom: height - padding,
         };
-        let border_width = 1;
         let placement = if self.full_desktop {
             desktop_preview_layout(self.source, host, source_size.cx, source_size.cy)
                 .unwrap_or_else(|| {
@@ -107,10 +106,10 @@ impl DwmPreview {
         } else {
             window_preview_layout(host, source_size.cx, source_size.cy)
         };
-        let destination = placement.thumbnail_destination;
-        if destination.right <= destination.left || destination.bottom <= destination.top {
+        if !valid_rect(placement.thumbnail_destination) {
             return Ok(());
         }
+        let (destination, frame) = placement.framed_bounds(client, self.full_desktop);
 
         let mut flags = DWM_TNP_VISIBLE
             | DWM_TNP_RECTDESTINATION
@@ -134,11 +133,7 @@ impl DwmPreview {
             // update call.
             DwmUpdateThumbnailProperties(thumbnail, &raw const properties)?;
         }
-        self.frame = Some(outset_rectangle(
-            placement.frame_content,
-            border_width,
-            client,
-        ));
+        self.frame = Some(frame);
         Ok(())
     }
 
@@ -175,6 +170,18 @@ struct PreviewPlacement {
 }
 
 impl PreviewPlacement {
+    /// Put the native window edge under the one-pixel mask. A desktop preview instead
+    /// frames the monitor and keeps the window at its actual position inside it.
+    fn framed_bounds(self, client: RECT, full_desktop: bool) -> (RECT, RECT) {
+        let frame = outset_rectangle(self.frame_content, 1, client);
+        let destination = if full_desktop {
+            self.thumbnail_destination
+        } else {
+            frame
+        };
+        (destination, frame)
+    }
+
     const fn new(
         thumbnail_destination: RECT,
         frame_content: RECT,
@@ -423,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_keeps_every_pixel_inside_the_border() {
+    fn native_edge_and_switcher_mask_share_one_pixel_outside_the_preview() {
         let client = RECT {
             left: 0,
             top: 0,
@@ -437,9 +444,11 @@ mod tests {
             bottom: 456,
         };
         let placement = window_preview_layout(host, 1228, 888);
-        assert_eq!(placement.thumbnail_destination, host);
+        let (destination, frame) = placement.framed_bounds(client, false);
+        assert_eq!(placement.source, RECT::default());
+        assert_eq!(destination, frame);
         assert_eq!(
-            outset_rectangle(placement.frame_content, 1, client),
+            frame,
             RECT {
                 left: 509,
                 top: 11,
@@ -450,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_frame_surrounds_the_fitted_content() {
+    fn desktop_mask_does_not_move_the_window() {
         let host = RECT {
             left: 100,
             top: 50,
@@ -474,14 +483,16 @@ mod tests {
             false,
         );
 
+        let (destination, frame) = placement.framed_bounds(host, true);
+        assert_eq!(destination, placement.thumbnail_destination);
         assert_eq!(
-            Some(outset_rectangle(placement.frame_content, 2, host)),
-            Some(RECT {
-                left: 118,
-                top: 178,
-                right: 882,
-                bottom: 722,
-            })
+            frame,
+            RECT {
+                left: 119,
+                top: 179,
+                right: 881,
+                bottom: 721,
+            }
         );
     }
 }
