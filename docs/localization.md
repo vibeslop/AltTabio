@@ -12,14 +12,13 @@ preferred UI languages and uses the first supported language, then English. Trad
 Chinese is unsupported and does not select Simplified Chinese implicitly. Explicit language
 names in the picker always use their own language.
 
-Windows previews the language within the Settings dialog. Saving commits it after settings
-persistence succeeds; closing or cancelling restores the previous language. macOS follows its
-existing immediate settings behavior. Native menus and update status use the selected language
+The Settings dialog previews the selected language. Saving commits it after the settings file
+is written. Closing or cancelling restores the previous language.
+Native menus and update status use the selected language
 without restarting the application.
 
 To add a language, extend `Language`, its storage tag, native name, and preference matching;
 add its column to the message catalog and translation dispatch; and verify its native layouts.
 Catalog tests check unique sources, nonempty translations, and matching placeholders. Settings
 tests check coverage, INI round trips, and English fallback. Windows tests exercise hidden
-native language previews and measure translated labels at multiple DPIs. macOS changes also
-need the macOS CI checks and app bundle build.
+native language previews and measure translated labels at multiple DPIs.
