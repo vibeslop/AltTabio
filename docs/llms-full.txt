@@ -35,7 +35,7 @@ When the user holds Alt and taps Tab (or optionally Win+Tab), AltTabio shows an 
 
 The user can also press 1-9 to jump when the query is empty, use arrows or the mouse, close or terminate a window, and dismiss with Escape. Once a query is entered, number keys type digits. Left, Right, Home, and End edit the query. The search field appears below the window list as you type. It supports mouse selection, clipboard shortcuts, undo, and redo. The mouse wheel scrolls the list when the pointer is over it and changes the selection elsewhere.
 
-Open AltTabioSetup.exe and approve the install. AltTabio starts automatically. Press Alt+Tab to try it. Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup checks the bundled archive’s Minisign signature and release identity before installing it in `C:\Program Files\AltTabio`. You can also install with PowerShell or verify the ZIP yourself.
+Open AltTabioSetup.exe. When AltTabio starts, press Alt+Tab to try it. Setup needs administrator access. Windows may show “Windows protected your PC” or “Unknown publisher” because the installer has no Windows code-signing certificate. Setup checks the bundled archive’s Minisign signature and release identity before installing it in `C:\Program Files\AltTabio`. You can also install with PowerShell or verify the ZIP yourself.
 
 ## Windows updates
 
