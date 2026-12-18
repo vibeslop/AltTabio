@@ -29,6 +29,8 @@ affects_archive() {
         THIRD_PARTY_LICENSES.md) return 0 ;;
         docs/* | assets/site/* | tests/* | *.md | .gitignore | .github/workflows/ci.yml | scripts/build-icons.py)
             return 1 ;;
+        tools/windows-setup/* | .github/workflows/pages.yml)
+            return 1 ;;
         .github/workflows/windows-install.yml | scripts/windows/test-bootstrap.ps1 | scripts/release-changes.sh)
             return 1 ;;
         Cargo.toml | *Cargo.lock | app.rc)

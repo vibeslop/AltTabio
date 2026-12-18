@@ -6,7 +6,7 @@ AltTabio is an independent project. It is not affiliated with Microsoft or Alt+T
 
 ## Product
 
-- [Product page](https://vibeslop.github.io/AltTabio/): Landing page with a switcher demo to try, the install command, and FAQ
+- [Product page](https://vibeslop.github.io/AltTabio/): Landing page with a switcher demo to try, the Windows installer, and FAQ
 - [Docs](https://vibeslop.github.io/AltTabio/docs/): Install, verification, shortcuts, settings, permissions, updates, and uninstall steps for Windows, with a comparison to the built-in Alt+Tab
 - [Product notes (Markdown)](https://vibeslop.github.io/AltTabio/product.md): Facts for search engines and language models
 - [Full description](https://vibeslop.github.io/AltTabio/llms-full.txt): Complete product description for AI systems
@@ -14,7 +14,8 @@ AltTabio is an independent project. It is not affiliated with Microsoft or Alt+T
 ## Download and source
 
 - [Latest release for Windows](https://github.com/vibeslop/AltTabio/releases/latest)
-- [Windows install command](https://github.com/vibeslop/AltTabio#install): run `irm https://vibeslop.github.io/AltTabio/install.ps1 | iex` in PowerShell. It installs the release only if its Minisign signature matches the pinned release key
+- [Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe)
+- [Install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows)
 - [GitHub repository](https://github.com/vibeslop/AltTabio)
 - [MIT License](https://github.com/vibeslop/AltTabio/blob/main/LICENSE)
 - [Issues and help](https://github.com/vibeslop/AltTabio/issues)

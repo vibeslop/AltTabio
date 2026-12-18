@@ -25,6 +25,12 @@
     });
   }
 
+  $(".intro .install-link")?.addEventListener("click", (event) => {
+    if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      $(".download-note").classList.add("started");
+    }
+  });
+
   /* Let visitors inspect the command and copy it themselves. */
   $$(".cmd button[aria-controls]").forEach((button) => {
     const command = document.getElementById(button.getAttribute("aria-controls"));

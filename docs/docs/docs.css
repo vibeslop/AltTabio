@@ -31,15 +31,11 @@
 .docs-body h3 + *{ margin-top: 10px; }
 .docs-body p, .docs-body .steps{ color: var(--text-2); text-wrap: pretty; }
 .docs-body strong{ color: var(--text); font-weight: 600; }
-.docs-body a:not(.btn){ color: var(--accent-text); }
+.docs-body a:not(.btn, .install-link){ color: var(--accent-text); }
+.docs-body .actions{ justify-content: start; margin-bottom: 0; }
 .docs-body .steps, .docs-body .table-wrap{ margin-top: 20px; }
 .docs-body .cmd + .steps{ margin-top: 20px; }
 .docs-body .note{ max-width: none; }
-
-.tag{
-  display: inline-block; margin-inline-start: 8px; padding: 3px 9px; border-radius: 999px; vertical-align: 0.2em;
-  font: 500 0.75rem/1.3 var(--sans); letter-spacing: 0; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2);
-}
 
 /* System requirements, as label and value rows. */
 .facts-list{ margin: 24px 0 0; border-top: 1px solid var(--line-2); }

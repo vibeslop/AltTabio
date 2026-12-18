@@ -4,7 +4,7 @@ AltTabio is a free, open-source window switcher. On **64-bit Windows 10 and 11**
 
 - **Website:** https://vibeslop.github.io/AltTabio/
 - **Docs:** https://vibeslop.github.io/AltTabio/docs/
-- **Download:** https://github.com/vibeslop/AltTabio/releases/latest
+- **Download:** https://vibeslop.github.io/AltTabio/AltTabioSetup.exe
 - **Source:** https://github.com/vibeslop/AltTabio
 - **License:** MIT
 - **Price:** $0. No trial, no ads, no account, no paid tier.
@@ -42,15 +42,9 @@ Windows Alt+Tab shows a strip of small thumbnails. With many windows open it is 
 
 ## Install
 
-The website lets you review and select the command. You copy it yourself because browser extensions can block sites that put PowerShell commands on the clipboard.
+[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe** and approve the install. AltTabio starts automatically. Press **Alt+Tab** to try it.
 
-Paste this into PowerShell:
-
-```powershell
-irm https://vibeslop.github.io/AltTabio/install.ps1 | iex
-```
-
-It downloads the newest release and installs it only if its Minisign signature and signed release identity match AltTabio's pinned release key. Windows asks once for permission, for PowerShell. The app is installed in `C:\Program Files\AltTabio`, a folder only administrators can change, and started. Running the command again updates that copy and keeps its settings.
+Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup checks the bundled archive’s Minisign signature and release identity before installing it in `C:\Program Files\AltTabio`. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows).
 
 To install by hand instead:
 

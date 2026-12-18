@@ -30,6 +30,9 @@ git commit -qm base
 
 touch "docs/安装 指南.html" "docs/Getting started.html"
 check false "documentation with quoted paths"
+mkdir -p tools/windows-setup .github/workflows
+touch tools/windows-setup/Setup.cs .github/workflows/pages.yml
+check false "website installer outside the signed Windows archive"
 printf '[package]\nversion = "1.0.1"\n' > Cargo.toml
 check false "version bump alone"
 printf '[dependencies]\nexample = "1"\n' >> Cargo.toml

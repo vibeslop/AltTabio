@@ -135,16 +135,23 @@
       </figure>
       <dl class="facts-list">
         <div><dt>Runs on</dt><dd>64-bit Windows 10 and 11, with several monitors and high-DPI displays</dd></div>
-        <div><dt>Comes as</dt><dd>One small program, installed with one line in PowerShell. No store account, no runtime.</dd></div>
+        <div><dt>Comes as</dt><dd>One small program. No store account or separate runtime required.</dd></div>
         <div><dt>Next</dt><dd><a href="#install-windows">Install on Windows</a></dd></div>
       </dl>
     </section>
 
     <section id="install-windows" aria-labelledby="install-windows-title">
       <h2 id="install-windows-title">Install on Windows</h2>
-      <p>Paste one line into PowerShell. AltTabio updates itself after that.</p>
+      <div class="actions">
+        <a class="install-link" href="../AltTabioSetup.exe" download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download for Windows
+        </a>
+      </div>
+      <p>Open <strong>AltTabioSetup.exe</strong> and approve the install. AltTabio starts automatically. Press <kbd>Alt+Tab</kbd> to try it.</p>
+      <p>Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup verifies the app inside it. You can also <a href="#powershell-windows">install with PowerShell</a> or <a href="#download-windows">verify the ZIP yourself</a>.</p>
 
-      <h3 id="powershell-windows">Install with PowerShell <span class="tag">Recommended</span></h3>
+      <h3 id="powershell-windows">Install with PowerShell</h3>
       <div class="cmd">
         <span class="p" aria-hidden="true">&gt;</span>
         <code id="install-cmd-windows" dir="ltr">irm https://vibeslop.github.io/<wbr>AltTabio/install.ps1 | iex</code>
@@ -157,7 +164,6 @@
         <li><span>Press Alt+Tab.</span></li>
       </ol>
       <p><a href="https://github.com/vibeslop/AltTabio/blob/main/docs/install.ps1">The script</a> downloads the newest release and installs it only if it is signed with AltTabio’s pinned release key, the same check the app’s updater makes. It installs in <code class="inline">C:\Program Files\AltTabio</code>, a folder only administrators can change, and keeps your settings when it updates a copy there.</p>
-      <p>Why PowerShell? The certificate that stops Windows warning about an app costs its developer a yearly fee, and AltTabio doesn’t pay it, so Windows warns about a copy downloaded in a browser. The command checks that the download really is AltTabio’s, then installs it.</p>
 
       <h3 id="download-windows">Download and verify by hand</h3>
       <ol class="steps">

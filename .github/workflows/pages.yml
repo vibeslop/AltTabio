@@ -1,0 +1,103 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: &site
+      - docs/**
+      - tools/windows-setup/**
+      - scripts/windows/update-signing.pub
+      - assets/icons/azure/AltTabio-azure.ico
+      - app.manifest
+      - .github/workflows/pages.yml
+  pull_request:
+    paths: *site
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The Pages environment accepts deployments from main only, never a release tag.
+  refresh:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Refresh the download on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref main
+
+  build:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+        # Keep the existing website files, including install.ps1, byte-for-byte intact.
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+
+      - name: Fetch the latest published Windows archive and signature
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
+          if ($LASTEXITCODE -ne 0 -or $tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw 'Could not identify the latest Windows release.'
+          }
+          $version = $tag.Substring(1)
+          $archive = "AltTabio-$version-windows-x64.zip"
+          gh release download $tag --pattern $archive --pattern "$archive.minisig"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the signed Windows archive.' }
+          "ARCHIVE=$archive" >> $env:GITHUB_ENV
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Build and verify the offline installer
+        shell: powershell
+        run: |
+          tools/windows-setup/build.ps1 -Archive $env:ARCHIVE -Version $env:VERSION -Output docs/AltTabioSetup.exe
+          Get-FileHash docs/AltTabioSetup.exe | Format-List
+
+      # The source tree can be ahead of the most recent published release.
+      - name: Match website metadata to the verified download
+        shell: pwsh
+        run: |
+          foreach ($file in 'docs/index.html', 'docs/product.md', 'docs/llms-full.txt') {
+            $text = Get-Content -LiteralPath $file -Raw
+            $pattern = '("softwareVersion": "|- \*\*Version:\*\* |- Current version: )[0-9]+\.[0-9]+\.[0-9]+'
+            if ($text -cnotmatch $pattern) { throw "Missing Windows version in $file." }
+            ($text -creplace $pattern, ('${1}' + $env:VERSION)) | Set-Content -LiteralPath $file -NoNewline
+          }
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

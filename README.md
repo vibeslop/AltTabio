@@ -2,7 +2,7 @@
 
 AltTabio replaces Alt+Tab on 64-bit Windows 10 and 11. See your open windows in a list, preview the selected window, and type to search by title or app.
 
-[Website](https://vibeslop.github.io/AltTabio/) · [Docs](https://vibeslop.github.io/AltTabio/docs/) · [Download](https://github.com/vibeslop/AltTabio/releases/latest)
+[Website](https://vibeslop.github.io/AltTabio/) · [Docs](https://vibeslop.github.io/AltTabio/docs/) · [Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe)
 
 ![AltTabio on Windows with a compact window list and a live preview of AltTabio.png in Paint](docs/images/hero-switcher.png)
 
@@ -14,15 +14,9 @@ AltTabio is free and open source. It has no ads, accounts, or tracking. It only 
 
 ## Install
 
-Press **Start**, type **PowerShell**, open it, paste this line, and press **Enter**:
+[Download for Windows](https://vibeslop.github.io/AltTabio/AltTabioSetup.exe). Open **AltTabioSetup.exe** and approve the install. AltTabio starts automatically. Press **Alt+Tab** to try it.
 
-```powershell
-irm https://vibeslop.github.io/AltTabio/install.ps1 | iex
-```
-
-[The script](docs/install.ps1) downloads the latest version, verifies AltTabio's signature, installs it in `C:\Program Files\AltTabio`, and opens it. Choose **Yes** when Windows asks for permission so AltTabio can replace Alt+Tab and close frozen apps.
-
-Prefer not to use PowerShell? See [install and verify by hand](docs/windows-install.md).
+Windows may show “Unknown publisher” because the installer has no Windows code-signing certificate. Setup verifies the app inside it. You can also [install with PowerShell](https://vibeslop.github.io/AltTabio/docs/#powershell-windows) or [verify the ZIP yourself](docs/windows-install.md).
 
 ## Controls
 
