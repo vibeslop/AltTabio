@@ -10,6 +10,7 @@ pub const MAX_TITLE_UNITS: usize = 1_024;
 pub const SNAPSHOT_TIME_LIMIT: Duration = Duration::from_millis(50);
 const MAX_ICON_MESSAGES: usize = 32;
 const ICON_MESSAGE_TIME_LIMIT: Duration = Duration::from_millis(10);
+const ICON_MESSAGE_TIMEOUT_MS: u32 = 3;
 
 /// A deadline to stop starting work, not a guarantee about native call completion time.
 #[must_use]
@@ -47,7 +48,13 @@ impl IconQueryBudget {
             return None;
         }
         self.remaining_messages -= 1;
-        Some(1)
+        let remaining_ms = u32::try_from(
+            ICON_MESSAGE_TIME_LIMIT
+                .saturating_sub(self.elapsed)
+                .as_millis(),
+        )
+        .unwrap_or(u32::MAX);
+        Some(remaining_ms.clamp(1, ICON_MESSAGE_TIMEOUT_MS))
     }
 
     pub fn record_elapsed(&mut self, elapsed: Duration) {
@@ -70,26 +77,39 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total_timeout_ms, 32);
+        let max_messages = u32::try_from(MAX_ICON_MESSAGES).unwrap_or_default();
+        assert_eq!(total_timeout_ms, max_messages * ICON_MESSAGE_TIMEOUT_MS);
     }
 
     #[test]
     fn timeout_time_is_shared_across_windows_and_stops_at_the_boundary() {
         let mut budget = IconQueryBudget::default();
-        for _window in 0..10 {
-            assert_eq!(budget.next_timeout_ms(), Some(1));
+        for expected in [3, 3, 3, 3, 3, 3, 3, 3, 2, 1] {
+            assert_eq!(budget.next_timeout_ms(), Some(expected));
             budget.record_elapsed(Duration::from_millis(1));
         }
         assert_eq!(budget.next_timeout_ms(), None);
     }
 
     #[test]
+    fn sub_millisecond_remaining_budget_still_grants_a_nonzero_timeout() {
+        let mut budget = IconQueryBudget::default();
+        budget.record_elapsed(Duration::from_micros(9_500));
+        assert_eq!(budget.next_timeout_ms(), Some(1));
+        budget.record_elapsed(Duration::from_micros(500));
+        assert_eq!(budget.next_timeout_ms(), None);
+    }
+
+    #[test]
     fn one_overshooting_native_call_prevents_further_sends() {
         let mut budget = IconQueryBudget::default();
-        assert_eq!(budget.next_timeout_ms(), Some(1));
+        assert_eq!(budget.next_timeout_ms(), Some(ICON_MESSAGE_TIMEOUT_MS));
         budget.record_elapsed(Duration::from_millis(20));
         assert_eq!(budget.next_timeout_ms(), None);
-        assert_eq!(IconQueryBudget::default().next_timeout_ms(), Some(1));
+        assert_eq!(
+            IconQueryBudget::default().next_timeout_ms(),
+            Some(ICON_MESSAGE_TIMEOUT_MS)
+        );
     }
 
     #[test]

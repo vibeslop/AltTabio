@@ -1,6 +1,7 @@
 use crate::process_info::{ProcessInfo, ProcessInfoCache};
 use crate::settings_dialog;
-use crate::task_icon::TaskIcons;
+use crate::task_icon::{TaskIcons, has_window_class_icon};
+use alttabio::process_identity::ProcessIdentity;
 use alttabio::settings::Settings;
 use alttabio::switcher::{SwitchTask, WindowCloaking, WindowEligibility, is_switchable_window};
 use alttabio::task_query_budget::{
@@ -77,17 +78,59 @@ pub fn enumerate_switchable_windows_with_cache(
         budget,
     };
     let mut tasks = Vec::with_capacity(32);
+    let mut pending_icons = Vec::new();
     for hwnd in collection.handles {
         if tasks.len() == MAX_TASKS || !snapshot.budget.can_query() {
             break;
         }
-        if let Some(task) = create_switch_task(hwnd, tasks.len(), &mut snapshot) {
+        if let Some((task, pending_icon)) = create_switch_task(hwnd, tasks.len(), &mut snapshot) {
             tasks.push(task);
+            if let Some(pending_icon) = pending_icon {
+                pending_icons.push(pending_icon);
+            }
         }
     }
+    resolve_pending_icons(&mut tasks, pending_icons, &mut snapshot);
     snapshot.icons.finish_snapshot();
     snapshot.processes.prune_unused();
     Ok(tasks)
+}
+
+struct PendingWindowIcon {
+    task_index: usize,
+    hwnd: HWND,
+    class_name: String,
+    process_identity: ProcessIdentity,
+    executable: PathBuf,
+    has_class_icon: bool,
+}
+
+fn resolve_pending_icons(
+    tasks: &mut [SwitchTask],
+    mut pending_icons: Vec<PendingWindowIcon>,
+    snapshot: &mut SnapshotContext<'_>,
+) {
+    pending_icons.sort_by_key(|pending| pending.has_class_icon);
+    for pending in pending_icons {
+        let (icon_executable, allow_fallback_cache) = match hosted_app_executable(
+            pending.hwnd,
+            &pending.class_name,
+            &mut snapshot.budget,
+            Some(snapshot.processes),
+        ) {
+            HostedAppLookup::Resolved(executable) => (executable, true),
+            HostedAppLookup::NotHosted | HostedAppLookup::Missing => (pending.executable, true),
+            HostedAppLookup::BudgetExhausted => (pending.executable, false),
+        };
+        if let Some(task) = tasks.get_mut(pending.task_index) {
+            task.icon_handle = snapshot.icons.resolve_uncached_for_window(
+                pending.hwnd,
+                pending.process_identity,
+                &icon_executable.to_string_lossy(),
+                allow_fallback_cache,
+            );
+        }
+    }
 }
 
 struct SnapshotContext<'a> {
@@ -176,7 +219,7 @@ fn create_switch_task(
     hwnd: HWND,
     index: usize,
     snapshot: &mut SnapshotContext<'_>,
-) -> Option<SwitchTask> {
+) -> Option<(SwitchTask, Option<PendingWindowIcon>)> {
     let is_visible = unsafe {
         // SAFETY: HWND is borrowed from EnumWindows; a vanished window is not visible.
         IsWindowVisible(hwnd).as_bool()
@@ -245,30 +288,21 @@ fn create_switch_task(
     }
 
     let process = snapshot.processes.query(process_id);
-    let icon_handle =
+    let (icon_handle, pending_icon) =
         if let Some(cached) = snapshot.icons.cached_window_icon(hwnd, process.identity) {
-            cached
+            (cached, None)
         } else {
-            let (icon_executable, allow_fallback_cache) = match hosted_app_executable(
+            let pending = PendingWindowIcon {
+                task_index: index,
                 hwnd,
-                &class_name,
-                &mut snapshot.budget,
-                Some(snapshot.processes),
-            ) {
-                HostedAppLookup::Resolved(executable) => (executable, true),
-                HostedAppLookup::NotHosted | HostedAppLookup::Missing => {
-                    (process.executable.clone(), true)
-                }
-                HostedAppLookup::BudgetExhausted => (process.executable.clone(), false),
+                class_name,
+                process_identity: process.identity,
+                executable: process.executable.clone(),
+                has_class_icon: has_window_class_icon(hwnd),
             };
-            snapshot.icons.resolve_uncached_for_window(
-                hwnd,
-                process.identity,
-                &icon_executable.to_string_lossy(),
-                allow_fallback_cache,
-            )
+            (0, Some(pending))
         };
-    Some(
+    Some((
         SwitchTask::new(
             index + 1,
             hwnd.0 as isize,
@@ -277,7 +311,8 @@ fn create_switch_task(
         )
         .with_process_identity(process.identity)
         .with_icon_handle(icon_handle),
-    )
+        pending_icon,
+    ))
 }
 
 fn excludes_current_process_window(
@@ -596,5 +631,206 @@ mod tests {
             current_process_id,
             "EditorWindow",
         ));
+    }
+
+    struct UnresponsiveClassWindow {
+        hwnd: HWND,
+        stop: std::sync::mpsc::SyncSender<()>,
+        thread: Option<std::thread::JoinHandle<Result<()>>>,
+    }
+
+    impl UnresponsiveClassWindow {
+        fn new() -> Self {
+            use std::sync::mpsc;
+            use std::time::Duration;
+            use windows::Win32::UI::WindowsAndMessaging::{
+                IDI_APPLICATION, LoadIconW, UnregisterClassW, WINDOW_EX_STYLE,
+            };
+
+            let (ready, window) = mpsc::sync_channel(1);
+            let (stop, stopped) = mpsc::sync_channel(1);
+            let thread = std::thread::spawn(move || -> Result<()> {
+                let instance = crate::win32::module_instance()?;
+                // SAFETY: this shared stock icon stays valid for the class lifetime.
+                let icon = unsafe { LoadIconW(None, IDI_APPLICATION) }?;
+                let class = WNDCLASSEXW {
+                    cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or_default(),
+                    lpfnWndProc: Some(busy_class_proc),
+                    hInstance: instance,
+                    hIcon: icon,
+                    lpszClassName: w!("AltTabioTaskQueryBusyClassIconTest"),
+                    ..Default::default()
+                };
+                // SAFETY: the class has a static name and panic-contained callback.
+                if unsafe { RegisterClassExW(&raw const class) } == 0 {
+                    return Err(Error::from_thread());
+                }
+                // SAFETY: this worker uniquely owns the hidden window.
+                let created = unsafe {
+                    CreateWindowExW(
+                        WINDOW_EX_STYLE::default(),
+                        class.lpszClassName,
+                        w!("Busy class-icon window"),
+                        WS_POPUP,
+                        0,
+                        0,
+                        10,
+                        10,
+                        None,
+                        None,
+                        Some(instance),
+                        None,
+                    )
+                };
+                if let Ok(hwnd) = created {
+                    assert!(ready.send(hwnd.0 as isize).is_ok());
+                    assert!(stopped.recv().is_ok());
+                    // SAFETY: this worker destroys its window before unregistering its class.
+                    unsafe { DestroyWindow(hwnd) }?;
+                }
+                // SAFETY: no surviving windows reference this class.
+                unsafe { UnregisterClassW(class.lpszClassName, Some(instance)) }?;
+                created.map(|_| ())
+            });
+            let hwnd = window
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap_or_else(|error| panic!("busy class fixture unavailable: {error}"));
+            Self {
+                hwnd: HWND(hwnd as *mut _),
+                stop,
+                thread: Some(thread),
+            }
+        }
+    }
+
+    impl Drop for UnresponsiveClassWindow {
+        fn drop(&mut self) {
+            assert!(self.stop.send(()).is_ok());
+            if let Some(thread) = self.thread.take() {
+                assert!(thread.join().is_ok_and(|result| result.is_ok()));
+            }
+        }
+    }
+
+    struct DynamicOnlyWindow(HWND);
+
+    impl Drop for DynamicOnlyWindow {
+        fn drop(&mut self) {
+            // SAFETY: this thread uniquely owns the hidden test window.
+            if let Err(error) = unsafe { DestroyWindow(self.0) } {
+                eprintln!("Could not destroy dynamic test window: {error}");
+            }
+        }
+    }
+
+    unsafe extern "system" fn busy_class_proc(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        catch_unwind(|| {
+            // SAFETY: Windows supplies these arguments; no Rust window state exists.
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        })
+        .unwrap_or_default()
+    }
+
+    #[test]
+    fn slow_class_icon_window_does_not_starve_dynamic_only_window_icons() -> Result<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            ICON_BIG, IDI_APPLICATION, LoadIconW, SendMessageW, WINDOW_EX_STYLE, WM_SETICON,
+        };
+
+        let busy = UnresponsiveClassWindow::new();
+        let dynamic = DynamicOnlyWindow(unsafe {
+            // SAFETY: STATIC has no class icon and this thread owns the hidden window.
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                w!("Dynamic icon window"),
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )?
+        });
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared system icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `dynamic` and `stock` stays live for its lifetime.
+            SendMessageW(
+                dynamic.0,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        assert!(has_window_class_icon(busy.hwnd));
+        assert!(!has_window_class_icon(dynamic.0));
+
+        let mut icons = TaskIcons::default();
+        let mut processes = ProcessInfoCache::default();
+        let budget = SnapshotQuery::new();
+        icons.begin_snapshot(budget.started);
+        processes.begin_snapshot();
+        let mut snapshot = SnapshotContext {
+            shell: HWND::default(),
+            current_process_id: std::process::id(),
+            current_monitor: None,
+            icons: &mut icons,
+            processes: &mut processes,
+            title_buffer: Vec::new(),
+            budget,
+        };
+        let mut tasks = vec![
+            SwitchTask::new(1, busy.hwnd.0 as isize, "Busy 1", "busy"),
+            SwitchTask::new(2, busy.hwnd.0 as isize, "Busy 2", "busy"),
+            SwitchTask::new(3, busy.hwnd.0 as isize, "Busy 3", "busy"),
+            SwitchTask::new(4, busy.hwnd.0 as isize, "Busy 4", "busy"),
+            SwitchTask::new(5, dynamic.0.0 as isize, "Dynamic", "dynamic"),
+        ];
+        let mut pending: Vec<PendingWindowIcon> = (0..4)
+            .map(|index| PendingWindowIcon {
+                task_index: index,
+                hwnd: busy.hwnd,
+                class_name: String::from("AltTabioTaskQueryBusyClassIconTest"),
+                process_identity: ProcessIdentity::new(
+                    std::process::id(),
+                    u64::try_from(index + 1).unwrap_or_default(),
+                ),
+                executable: PathBuf::new(),
+                has_class_icon: has_window_class_icon(busy.hwnd),
+            })
+            .collect();
+        pending.push(PendingWindowIcon {
+            task_index: 4,
+            hwnd: dynamic.0,
+            class_name: String::from("STATIC"),
+            process_identity: ProcessIdentity::new(std::process::id(), 5),
+            executable: PathBuf::new(),
+            has_class_icon: has_window_class_icon(dynamic.0),
+        });
+        resolve_pending_icons(&mut tasks, pending, &mut snapshot);
+        snapshot.icons.finish_snapshot();
+
+        for task in &tasks[..4] {
+            assert_ne!(
+                task.icon_handle, 0,
+                "each slow class-icon window must still receive its class icon"
+            );
+        }
+        assert_ne!(
+            tasks[4].icon_handle, 0,
+            "a dynamic-only window behind slow class-icon windows must not lose its icon"
+        );
+        Ok(())
     }
 }
