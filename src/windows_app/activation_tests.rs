@@ -109,7 +109,16 @@ fn native_activation_fixture() {
     );
     let started = Instant::now();
     println!("activation-start: target created and intentionally not processing messages");
-    let _accepted = activate_and_hide(target, || {
+    assert!(
+        window_is_responsive(source),
+        "responsive own-thread window must pass responsiveness probe"
+    );
+    assert!(
+        !window_is_responsive(target),
+        "hung target must fail responsiveness probe without blocking"
+    );
+    let mut acquirer = NativeForegroundAcquirer::isolated();
+    let _accepted = activate_and_hide_with(source, true, target, &mut acquirer, || {
         // SAFETY: source belongs to this thread on the isolated test desktop.
         unsafe {
             let _was_visible = ShowWindow(source, SW_HIDE);

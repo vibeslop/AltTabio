@@ -48,7 +48,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::Error;
 
-pub use replay::{send_activation_alt, send_shell_escape};
+pub use replay::{send_shell_escape, with_activation_alt};
 
 const WM_RESET_GESTURES: u32 = WM_APP + 2;
 const WM_REPORT_HOOK_ERRORS: u32 = WM_APP + 3;

@@ -9,6 +9,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 pub(super) const REPLAYED_INPUT_MARKER: usize = 0x0A17_AB10;
+const MENU_MASK_VIRTUAL_KEY: u16 = 0xE8;
+const MENU_MASK_KEY: Key = Key::Other(MENU_MASK_VIRTUAL_KEY);
 
 fn replayed_key_event_to_input(event: ReplayedKeyEvent) -> INPUT {
     let virtual_key = event.virtual_key();
@@ -57,23 +59,26 @@ pub fn send_shell_escape() -> Result<(), String> {
     )
 }
 
-/// Retries activation only for a user-requested switch whose physical Alt was suppressed.
+/// Holds a suppressed Left Alt press across `action`, then releases it after an unassigned
+/// menu-mask key (`0xE8`) so foreground applications never enter menu mode (`SC_KEYMENU`).
 /// This runs on the UI thread, never inside a native input callback.
-pub fn send_activation_alt() -> Result<(), String> {
-    send_activation_alt_with(
+pub fn with_activation_alt<T>(action: impl FnOnce() -> T) -> Result<T, String> {
+    with_activation_alt_with(
         |key| key_pressed(key.0),
         |inputs, input_size| unsafe {
             // SAFETY: the helper supplies initialized keyboard INPUT records; SendInput copies
             // them synchronously and retains no borrowed storage.
             SendInput(inputs, input_size)
         },
+        action,
     )
 }
 
-fn send_activation_alt_with(
+fn with_activation_alt_with<T>(
     mut is_down: impl FnMut(VIRTUAL_KEY) -> bool,
     mut sender: impl FnMut(&[INPUT], i32) -> u32,
-) -> Result<(), String> {
+    action: impl FnOnce() -> T,
+) -> Result<T, String> {
     if [VK_MENU, VK_CONTROL, VK_LWIN, VK_RWIN]
         .into_iter()
         .any(&mut is_down)
@@ -82,34 +87,34 @@ fn send_activation_alt_with(
     }
     let left_shift = is_down(VK_LSHIFT);
     let right_shift = is_down(VK_RSHIFT);
-    let events = [
+    let press = [
         left_shift.then_some(ReplayedKeyEvent::released(Key::LeftShift)),
         right_shift.then_some(ReplayedKeyEvent::released(Key::RightShift)),
         Some(ReplayedKeyEvent::pressed(Key::LeftAlt)),
+    ];
+    let release = [
+        Some(ReplayedKeyEvent::pressed(MENU_MASK_KEY)),
+        Some(ReplayedKeyEvent::released(MENU_MASK_KEY)),
         Some(ReplayedKeyEvent::released(Key::LeftAlt)),
         left_shift.then_some(ReplayedKeyEvent::pressed(Key::LeftShift)),
         right_shift.then_some(ReplayedKeyEvent::pressed(Key::RightShift)),
     ];
     let mut inserted = 0;
-    if replay_key_events_with(events, &mut HookOutcome::default(), |inputs, size| {
+    if !replay_key_events_with(press, &mut HookOutcome::default(), |inputs, size| {
         let sent = sender(inputs, size);
         inserted += sent;
         sent
     }) {
-        Ok(())
-    } else {
-        if inserted != 0 {
-            let restore = [
-                Some(ReplayedKeyEvent::released(Key::LeftAlt)),
-                left_shift.then_some(ReplayedKeyEvent::pressed(Key::LeftShift)),
-                right_shift.then_some(ReplayedKeyEvent::pressed(Key::RightShift)),
-            ];
-            if !replay_key_events_with(restore, &mut HookOutcome::default(), sender) {
-                return Err("Could not restore modifiers after failed activation input".to_owned());
-            }
+        if inserted != 0 && !replay_key_events_with(release, &mut HookOutcome::default(), sender) {
+            return Err("Could not restore modifiers after failed activation input".to_owned());
         }
-        Err("Could not send the activation Alt key".to_owned())
+        return Err("Could not send the activation Alt key".to_owned());
     }
+    let result = action();
+    if !replay_key_events_with(release, &mut HookOutcome::default(), sender) {
+        return Err("Could not release the activation Alt key".to_owned());
+    }
+    Ok(result)
 }
 
 fn send_shell_escape_with(
@@ -196,46 +201,82 @@ mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{KBDLLHOOKSTRUCT, WM_KEYDOWN, WM_KEYUP};
 
     #[test]
-    fn activation_alt_preserves_forwarded_modifiers_and_reverse_switching() {
+    fn activation_alt_holds_alt_across_action_masks_menu_release_and_preserves_shift() {
         for held in [VK_MENU, VK_CONTROL, VK_LWIN, VK_RWIN] {
             assert!(
-                send_activation_alt_with(
+                with_activation_alt_with(
                     |key| key == held,
                     |_, _| panic!("a forwarded modifier must not be changed"),
+                    || panic!("action must not run when a system modifier is forwarded"),
                 )
                 .is_err()
             );
         }
         for shifts in [[false, false], [true, false], [false, true], [true, true]] {
-            let mut held = shifts;
-            let mut alt = false;
-            assert!(
-                send_activation_alt_with(
-                    |key| (key == VK_LSHIFT && shifts[0]) || (key == VK_RSHIFT && shifts[1]),
-                    |inputs, _| {
-                        for input in inputs {
-                            // SAFETY: the adapter initializes each record's keyboard union member.
-                            let keyboard = unsafe { input.Anonymous.ki };
-                            assert_eq!(keyboard.dwExtraInfo, REPLAYED_INPUT_MARKER);
-                            let down = !keyboard.dwFlags.contains(KEYEVENTF_KEYUP);
-                            match keyboard.wVk {
-                                VK_LSHIFT => held[0] = down,
-                                VK_RSHIFT => held[1] = down,
-                                VK_LMENU => alt = down,
-                                other => panic!("unexpected activation key: {other:?}"),
+            use std::cell::Cell;
+            let held = Cell::new(shifts);
+            let alt = Cell::new(false);
+            let mut mask_pressed_while_alt_down = false;
+            let mut mask_down = false;
+            let mut action_saw_alt_down = false;
+            let mut action_saw_shifts = [true, true];
+            let result = with_activation_alt_with(
+                |key| (key == VK_LSHIFT && shifts[0]) || (key == VK_RSHIFT && shifts[1]),
+                |inputs, _| {
+                    for input in inputs {
+                        // SAFETY: the adapter initializes each record's keyboard union member.
+                        let keyboard = unsafe { input.Anonymous.ki };
+                        assert_eq!(keyboard.dwExtraInfo, REPLAYED_INPUT_MARKER);
+                        let down = !keyboard.dwFlags.contains(KEYEVENTF_KEYUP);
+                        let mut current_held = held.get();
+                        match keyboard.wVk {
+                            VK_LSHIFT => current_held[0] = down,
+                            VK_RSHIFT => current_held[1] = down,
+                            VK_LMENU => {
+                                if !down {
+                                    assert!(
+                                        mask_pressed_while_alt_down && !mask_down,
+                                        "Alt release must be masked with 0xE8 to avoid SC_KEYMENU"
+                                    );
+                                }
+                                alt.set(down);
                             }
-                            assert!(
-                                !alt || held == [false, false],
-                                "activation synthesized Alt+Shift"
-                            );
+                            vk if vk == VIRTUAL_KEY(MENU_MASK_VIRTUAL_KEY) => {
+                                if down {
+                                    assert!(alt.get(), "mask key must run while Alt is held");
+                                    mask_pressed_while_alt_down = true;
+                                }
+                                mask_down = down;
+                            }
+                            other => panic!("unexpected activation key: {other:?}"),
                         }
-                        u32::try_from(inputs.len()).unwrap_or_default()
-                    },
-                )
-                .is_ok()
+                        held.set(current_held);
+                        assert!(
+                            !alt.get() || held.get() == [false, false],
+                            "activation synthesized Alt+Shift"
+                        );
+                    }
+                    u32::try_from(inputs.len()).unwrap_or_default()
+                },
+                || {
+                    action_saw_alt_down = alt.get();
+                    action_saw_shifts = held.get();
+                    true
+                },
             );
-            assert_eq!(held, shifts, "reverse switching changed held Shift keys");
-            assert!(!alt, "activation left Alt pressed");
+            assert_eq!(result, Ok(true));
+            assert!(
+                action_saw_alt_down,
+                "activation action must execute while Left Alt is held"
+            );
+            assert_eq!(action_saw_shifts, [false, false]);
+            assert_eq!(
+                held.get(),
+                shifts,
+                "reverse switching changed held Shift keys"
+            );
+            assert!(!alt.get(), "activation left Alt pressed");
+            assert!(!mask_down, "activation left menu mask key pressed");
         }
     }
 
@@ -245,12 +286,12 @@ mod tests {
         let mut shift = true;
         let mut alt = false;
         assert!(
-            send_activation_alt_with(
+            with_activation_alt_with(
                 |key| key == VK_LSHIFT,
                 |inputs, _| {
                     calls += 1;
                     let count = match calls {
-                        1 => 2,
+                        1 => 1,
                         2 => 0,
                         _ => inputs.len(),
                     };
@@ -261,11 +302,13 @@ mod tests {
                         match keyboard.wVk {
                             VK_LSHIFT => shift = down,
                             VK_LMENU => alt = down,
+                            vk if vk == VIRTUAL_KEY(MENU_MASK_VIRTUAL_KEY) => {}
                             other => panic!("unexpected recovery key: {other:?}"),
                         }
                     }
                     u32::try_from(count).unwrap_or_default()
                 },
+                || panic!("action must not run after partial Alt press failure"),
             )
             .is_err()
         );
