@@ -37,6 +37,14 @@ jobs:
     steps:
       - *checkout
 
+      - name: Cache Cargo downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: portable-${{ hashFiles('Cargo.lock') }}
+
       # Use the runner's Rust for early feedback. Windows checks the pinned toolchain.
       - run: cargo +stable test --locked --quiet --lib --tests
 
@@ -49,12 +57,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [AltTabio, signing]
-        check: [lint, test, release]
-        exclude:
-          - { project: signing, check: release }
+        check: [lint, test]
         include:
           - { project: AltTabio, directory: . }
           - { project: signing, directory: tools/windows-update-signing }
+          - { project: AltTabio, directory: ., check: release }
+          - { project: signing, directory: tools/windows-update-signing, check: setup }
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
@@ -71,7 +79,7 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
 
-      # All five jobs use the same toolchain. Upload it only once.
+      # All Windows builds use the same toolchain. Upload it only once.
       - name: Save pinned Rust toolchain
         if: matrix.project == 'signing' && matrix.check == 'lint' && steps.rust.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -100,14 +108,15 @@ jobs:
       - if: matrix.check == 'test'
         run: cargo test --locked --quiet
 
+      - name: Build the setup fixture tool
+        if: matrix.check == 'setup'
+        run: cargo build --locked --quiet
+
       - name: Test Windows setup with an ephemeral signing key
-        if: matrix.project == 'signing' && matrix.check == 'test'
+        if: matrix.check == 'setup'
         shell: powershell
         working-directory: .
-        run: |
-          cargo build --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build the fixture tool.' }
-          tools/windows-setup/test.ps1 -SigningTool tools/windows-update-signing/target/debug/windows-update-signing.exe
+        run: tools/windows-setup/test.ps1 -SigningTool tools/windows-update-signing/target/debug/windows-update-signing.exe
 
       - if: matrix.check == 'release'
         run: cargo build --release --locked --quiet
@@ -148,7 +157,7 @@ jobs:
   verify:
     needs: [release, portable, windows, scripts]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Require every job to pass
         env:
