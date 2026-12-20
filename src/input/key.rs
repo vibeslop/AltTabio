@@ -54,6 +54,8 @@ pub struct KeyEvent {
     pub key: Key,
     pub transition: KeyTransition,
     pub modifiers: Modifiers,
+    /// The OS reported a system key press with Alt held, independently of physical modifiers.
+    pub system_alt_down: bool,
     pub text: Option<char>,
 }
 
@@ -64,6 +66,7 @@ impl KeyEvent {
             key,
             transition: KeyTransition::Pressed,
             modifiers,
+            system_alt_down: false,
             text: None,
         }
     }
@@ -74,6 +77,7 @@ impl KeyEvent {
             key,
             transition: KeyTransition::Released,
             modifiers,
+            system_alt_down: false,
             text: None,
         }
     }
