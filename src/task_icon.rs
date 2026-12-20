@@ -21,6 +21,7 @@ use windows::core::{BSTR, Error, PCWSTR, Result, w};
 const MAX_CACHED_WINDOW_ICONS: usize = 256;
 const MAX_CACHED_FILE_ICONS: usize = 128;
 const TIMED_OUT_RETRY_COOLDOWN: Duration = Duration::from_mins(1);
+const BLANK_TIMEOUT_COOLDOWN_THRESHOLD: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct WindowCacheKey {
@@ -32,7 +33,7 @@ enum CachedWindowIcon {
     Owned(TaggedIcon),
     Executable(String),
     PackagedApp(String),
-    Absent,
+    TimedOutBlank { attempts: u8 },
 }
 
 struct CachedWindowEntry {
@@ -288,7 +289,7 @@ impl TaskIcons {
                 shared.last_seen = self.snapshot_generation;
                 shared.icon.as_ref().map(TaggedIcon::handle)
             }
-            CachedWindowIcon::Absent => Some(0),
+            CachedWindowIcon::TimedOutBlank { .. } => entry.retry_after.map(|_| 0),
         }
     }
 
@@ -414,7 +415,26 @@ impl TaskIcons {
             return packaged;
         }
         if let Some(Some(retry_after)) = cache_policy {
-            self.insert_window_cache(key, CachedWindowIcon::Absent, Some(retry_after));
+            let previous_attempts = match self.window_cache.get(&key) {
+                Some(CachedWindowEntry {
+                    icon: CachedWindowIcon::TimedOutBlank { attempts },
+                    ..
+                }) => *attempts,
+                _ => 0,
+            };
+            let attempts = previous_attempts.saturating_add(1);
+            let cooldown = (attempts >= BLANK_TIMEOUT_COOLDOWN_THRESHOLD).then_some(retry_after);
+            self.insert_window_cache(key, CachedWindowIcon::TimedOutBlank { attempts }, cooldown);
+        } else if matches!(query, WindowIconQuery::Absent)
+            && matches!(
+                self.window_cache.get(&key),
+                Some(CachedWindowEntry {
+                    icon: CachedWindowIcon::TimedOutBlank { .. },
+                    ..
+                })
+            )
+        {
+            self.window_cache.remove(&key);
         }
         0
     }
@@ -511,6 +531,13 @@ impl TaskIcons {
         };
         (Some(app_id), handle)
     }
+}
+
+pub(crate) fn has_window_class_icon(hwnd: HWND) -> bool {
+    [GCLP_HICON, GCLP_HICONSM].into_iter().any(|class_index| {
+        // SAFETY: hwnd is borrowed; GetClassLongPtrW reads a scalar class icon handle without taking ownership.
+        unsafe { GetClassLongPtrW(hwnd, class_index) != 0 }
+    })
 }
 
 fn is_live_window(hwnd: HWND) -> bool {
@@ -1465,6 +1492,149 @@ mod tests {
         assert_eq!(icons.icon_id(first), None);
         // SAFETY: no icon allocation occurred after clearing; CopyIcon validates the released handle.
         assert!(unsafe { CopyIcon(HICON(first as *mut _)) }.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn single_blank_timeout_recovers_on_next_snapshot_and_ignores_budget_skips() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `window` and `stock` stays live for its lifetime.
+            SendMessageW(
+                window.0,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        let identity = ProcessIdentity::new(std::process::id(), 91_001);
+        let key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: identity,
+        };
+        let mut icons = TaskIcons::default();
+        let start = Instant::now();
+
+        icons.begin_snapshot(start);
+        assert_eq!(
+            icons.finish_window_icon_resolution(key, window.0, "", true, WindowIconQuery::TimedOut),
+            0
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + Duration::from_millis(200));
+        assert_eq!(icons.cached_window_icon(window.0, identity), None);
+        assert_eq!(
+            icons.finish_window_icon_resolution(
+                key,
+                window.0,
+                "",
+                true,
+                WindowIconQuery::BudgetSkipped,
+            ),
+            0
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + Duration::from_millis(400));
+        let recovered = icons.resolve_for_window(window.0, identity, "");
+        icons.finish_snapshot();
+        assert_ne!(
+            recovered, 0,
+            "a single transient timeout on an iconless-fallback window must recover on the next opening"
+        );
+        assert_eq!(
+            icons.cached_window_icon(window.0, identity),
+            Some(recovered)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn consecutive_blank_timeouts_enter_cooldown_and_absent_clears_stale_attempts() -> Result<()> {
+        let window = TestWindow::new()?;
+        let start = Instant::now();
+        let mut icons = TaskIcons::default();
+
+        let hung_identity = ProcessIdentity::new(std::process::id(), 91_002);
+        let hung_key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: hung_identity,
+        };
+        icons.begin_snapshot(start);
+        assert_eq!(
+            icons.finish_window_icon_resolution(
+                hung_key,
+                window.0,
+                "",
+                true,
+                WindowIconQuery::TimedOut,
+            ),
+            0
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + Duration::from_millis(400));
+        assert_eq!(icons.cached_window_icon(window.0, hung_identity), None);
+        assert_eq!(
+            icons.finish_window_icon_resolution(
+                hung_key,
+                window.0,
+                "",
+                true,
+                WindowIconQuery::TimedOut,
+            ),
+            0
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + Duration::from_secs(1));
+        assert_eq!(
+            icons.cached_window_icon(window.0, hung_identity),
+            Some(0),
+            "consecutive timeouts on an iconless-fallback window must cool down"
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + TIMED_OUT_RETRY_COOLDOWN + Duration::from_millis(400));
+        assert_eq!(icons.cached_window_icon(window.0, hung_identity), None);
+        icons.finish_snapshot();
+
+        let absent_identity = ProcessIdentity::new(std::process::id(), 91_003);
+        let absent_key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: absent_identity,
+        };
+        icons.begin_snapshot(start);
+        assert_eq!(
+            icons.finish_window_icon_resolution(
+                absent_key,
+                window.0,
+                "",
+                true,
+                WindowIconQuery::TimedOut,
+            ),
+            0
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + Duration::from_millis(400));
+        assert_eq!(
+            icons.finish_window_icon_resolution(
+                absent_key,
+                window.0,
+                "",
+                true,
+                WindowIconQuery::Absent,
+            ),
+            0
+        );
+        icons.finish_snapshot();
+        assert!(!icons.window_cache.contains_key(&absent_key));
         Ok(())
     }
 }
