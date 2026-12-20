@@ -71,12 +71,22 @@ impl ProcessInfoCache {
     }
 
     pub fn query(&mut self, process_id: u32) -> ProcessInfo {
-        if let Some(entry) = self.entries.get(&process_id)
+        self.query_with(process_id, query_native_process)
+    }
+
+    fn query_with(
+        &mut self,
+        process_id: u32,
+        mut inspect: impl FnMut(u32, Option<&ProcessInfo>) -> ProcessInfo,
+    ) -> ProcessInfo {
+        if self.generation != 0
+            && let Some(entry) = self.entries.get(&process_id)
             && entry.generation == self.generation
         {
             return entry.info.clone();
         }
-        let info = self.query_native(process_id);
+        let cached = self.entries.get(&process_id).map(|entry| &entry.info);
+        let info = inspect(process_id, cached);
         if self.entries.len() >= MAX_CACHED_PROCESSES && !self.entries.contains_key(&process_id) {
             self.prune_unused();
         }
@@ -96,33 +106,33 @@ impl ProcessInfoCache {
         let current = self.generation;
         self.entries.retain(|_, entry| entry.generation == current);
     }
+}
 
-    fn query_native(&self, process_id: u32) -> ProcessInfo {
-        let Ok(handle) = (unsafe {
-            // SAFETY: the process id is a scalar, and this guard owns the returned query-only handle.
-            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
-        }) else {
-            return ProcessInfo::unavailable(process_id);
-        };
-        let process = OwnedProcess(handle);
-        let Ok(started_at) = process_started_at(process.0) else {
-            return ProcessInfo::unavailable(process_id);
-        };
-        let identity = ProcessIdentity::new(process_id, started_at);
-        if started_at != 0
-            && let Some(cached) = self.entries.get(&process_id)
-            && cached.info.identity == identity
-            && !cached.info.executable.as_os_str().is_empty()
-        {
-            return cached.info.clone();
-        }
-        match executable_path(process.0) {
-            Ok(executable) => ProcessInfo {
-                executable,
-                identity,
-            },
-            Err(_) => ProcessInfo::unavailable(process_id),
-        }
+fn query_native_process(process_id: u32, cached: Option<&ProcessInfo>) -> ProcessInfo {
+    let Ok(handle) = (unsafe {
+        // SAFETY: the process id is a scalar, and this guard owns the returned query-only handle.
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
+    }) else {
+        return ProcessInfo::unavailable(process_id);
+    };
+    let process = OwnedProcess(handle);
+    let Ok(started_at) = process_started_at(process.0) else {
+        return ProcessInfo::unavailable(process_id);
+    };
+    let identity = ProcessIdentity::new(process_id, started_at);
+    if started_at != 0
+        && let Some(cached) = cached
+        && cached.identity == identity
+        && !cached.executable.as_os_str().is_empty()
+    {
+        return cached.clone();
+    }
+    match executable_path(process.0) {
+        Ok(executable) => ProcessInfo {
+            executable,
+            identity,
+        },
+        Err(_) => ProcessInfo::unavailable(process_id),
     }
 }
 
@@ -249,5 +259,72 @@ mod tests {
         cache.begin_snapshot();
         cache.prune_unused();
         assert!(cache.entries.is_empty());
+    }
+
+    #[test]
+    fn process_info_cache_handles_pid_reuse_transient_failures_and_capacity_cap() {
+        let mut cache = ProcessInfoCache::default();
+        let mut lookups = 0;
+
+        let uninitialized_first = cache.query_with(10, |pid, _| {
+            lookups += 1;
+            ProcessInfo {
+                executable: PathBuf::from(format!("first-{lookups}.exe")),
+                identity: ProcessIdentity::new(pid, 100),
+            }
+        });
+        let uninitialized_second = cache.query_with(10, |pid, _| {
+            lookups += 1;
+            ProcessInfo {
+                executable: PathBuf::from(format!("second-{lookups}.exe")),
+                identity: ProcessIdentity::new(pid, 100),
+            }
+        });
+        assert_ne!(uninitialized_first, uninitialized_second);
+
+        cache.begin_snapshot();
+        lookups = 0;
+        let first = cache.query_with(42, |pid, _| {
+            lookups += 1;
+            ProcessInfo {
+                executable: PathBuf::from(r"C:\Apps\alpha.exe"),
+                identity: ProcessIdentity::new(pid, 1_000),
+            }
+        });
+        let same_snapshot = cache.query_with(42, |_, _| {
+            lookups += 1;
+            ProcessInfo::unavailable(42)
+        });
+        assert_eq!(first, same_snapshot);
+        assert_eq!(lookups, 1);
+
+        cache.begin_snapshot();
+        let reused = cache.query_with(42, |pid, cached| {
+            assert_eq!(cached.map(|info| info.identity.started_at), Some(1_000));
+            ProcessInfo {
+                executable: PathBuf::from(r"C:\Apps\beta.exe"),
+                identity: ProcessIdentity::new(pid, 2_000),
+            }
+        });
+        assert_eq!(reused.executable_stem(), "beta");
+        assert_eq!(reused.identity.started_at, 2_000);
+
+        let failed = cache.query_with(99, |pid, _| ProcessInfo::unavailable(pid));
+        assert_eq!(failed.identity.started_at, 0);
+        cache.begin_snapshot();
+        let recovered = cache.query_with(99, |pid, _| ProcessInfo {
+            executable: PathBuf::from(r"C:\Apps\recovered.exe"),
+            identity: ProcessIdentity::new(pid, 3_000),
+        });
+        assert_eq!(recovered.executable_stem(), "recovered");
+
+        cache.begin_snapshot();
+        for pid in 1_000..1_000 + u32::try_from(MAX_CACHED_PROCESSES + 16).unwrap_or_default() {
+            let _ = cache.query_with(pid, |id, _| ProcessInfo {
+                executable: PathBuf::from(format!("p-{id}.exe")),
+                identity: ProcessIdentity::new(id, u64::from(id)),
+            });
+        }
+        assert!(cache.entries.len() <= MAX_CACHED_PROCESSES);
     }
 }

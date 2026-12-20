@@ -1,7 +1,6 @@
 use super::App;
 use super::activation::{acquire_foreground_window, resolve_activation_target};
 use super::display::position_on_cursor_monitor;
-use crate::app_messages::WM_HOOK_ACTION;
 use crate::preview::DwmPreview;
 use crate::renderer::RenderOptions;
 use crate::task_query::enumerate_switchable_windows_with_cache;
@@ -13,8 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_OWNER, GetForegroundWindow, GetWindow, IsWindowVisible, MSG, PM_NOREMOVE, PeekMessageW,
-    SW_HIDE, SW_SHOWNA, ShowWindow, WM_CHAR, WM_KEYDOWN, WM_MOUSEWHEEL,
+    GW_OWNER, GetForegroundWindow, GetQueueStatus, GetWindow, HWND_TOPMOST, IsWindowVisible,
+    QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
 };
 use windows::core::Error;
 
@@ -68,9 +68,20 @@ impl App {
         self.sync_filter_popup();
         self.sync_preview();
         unsafe {
-            // SAFETY: the HWND is live and owned by this UI thread. Showing without activation
-            // first lets the complete Direct2D frame present before cross-thread foreground handoff.
-            let _was_visible = ShowWindow(self.hwnd, SW_SHOWNA);
+            // SAFETY: the HWND is live and owned by this UI thread. Raising to HWND_TOPMOST
+            // without activation lets the complete Direct2D frame present above sibling topmost
+            // windows before cross-thread foreground handoff.
+            if let Err(error) = SetWindowPos(
+                self.hwnd,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            ) {
+                eprintln!("Could not show the overlay: {error}");
+            }
         }
         self.draw_and_validate();
         if self.pending_shell.is_none() {
@@ -152,7 +163,9 @@ impl App {
         } else {
             self.begin_paint_failures.succeed();
         }
-        self.draw_overlay();
+        if self.is_visible() {
+            let _presented = self.draw_overlay();
+        }
         if begin_failed {
             return;
         }
@@ -169,36 +182,54 @@ impl App {
     }
 
     fn draw_and_validate(&mut self) {
-        self.draw_overlay();
-        let _validated = unsafe {
-            // SAFETY: the HWND is live and its complete client area was just presented via Direct2D.
-            ValidateRect(Some(self.hwnd), None)
-        };
+        if self.draw_overlay() {
+            let _validated = unsafe {
+                // SAFETY: the HWND is live and its complete client area was just presented via Direct2D.
+                ValidateRect(Some(self.hwnd), None)
+            };
+        } else {
+            self.invalidate_overlay();
+        }
     }
 
-    fn draw_overlay(&mut self) {
+    fn draw_overlay(&mut self) -> bool {
+        match self.try_draw_overlay() {
+            Ok(()) => true,
+            Err(_) => match self.try_draw_overlay() {
+                Ok(()) => true,
+                Err(error) => {
+                    eprintln!("Could not render the overlay: {error}");
+                    false
+                }
+            },
+        }
+    }
+
+    fn try_draw_overlay(&mut self) -> windows::core::Result<()> {
         self.refresh_close_button_visibility();
         let render_options = RenderOptions::from(&self.settings.appearance);
         let switcher = self.session.switcher();
         let selected_target = switcher.selected_task().map(|task| task.window_handle);
-        if let Err(error) = self.renderer.draw(
+        self.renderer.draw(
             self.hwnd,
             switcher,
             &self.task_icons,
             self.preview.as_ref().and_then(DwmPreview::frame),
             render_options,
             self.close_button.visual_state(selected_target),
-        ) {
-            eprintln!("Could not render the overlay: {error}");
-        }
+        )
     }
 
     fn sync_preview(&mut self) {
         let source = self
-            .session
-            .switcher()
-            .selected_task()
-            .map(|task| HWND(task.window_handle as *mut c_void));
+            .is_visible()
+            .then(|| {
+                self.session
+                    .switcher()
+                    .selected_task()
+                    .map(|task| HWND(task.window_handle as *mut c_void))
+            })
+            .flatten();
         if let Some(preview) = &mut self.preview
             && let Err(error) = preview.set_source(source)
         {
@@ -209,10 +240,14 @@ impl App {
     pub(super) fn request_redraw(&mut self) {
         self.sync_hook_overlay();
         self.sync_filter_popup();
-        if self.is_visible() && is_window_visible(self.hwnd) && !has_pending_input(self.hwnd) {
+        if self.is_visible() && is_window_visible(self.hwnd) && !has_pending_input() {
             self.paint_now();
             return;
         }
+        self.invalidate_overlay();
+    }
+
+    fn invalidate_overlay(&self) {
         let invalidated = unsafe {
             // SAFETY: the HWND is live; a null rectangle invalidates the complete client area.
             InvalidateRect(Some(self.hwnd), None, false)
@@ -230,36 +265,14 @@ fn is_window_visible(hwnd: HWND) -> bool {
     }
 }
 
-fn has_pending_input(hwnd: HWND) -> bool {
-    let mut message = MSG::default();
-    unsafe {
-        // SAFETY: `message` is writable and `hwnd` is owned by this UI thread. PM_NOREMOVE only
-        // inspects queued messages without dispatching or removing them.
-        PeekMessageW(
-            &raw mut message,
-            Some(hwnd),
-            WM_HOOK_ACTION,
-            WM_HOOK_ACTION,
-            PM_NOREMOVE,
-        )
-        .as_bool()
-            || PeekMessageW(
-                &raw mut message,
-                Some(hwnd),
-                WM_KEYDOWN,
-                WM_CHAR,
-                PM_NOREMOVE,
-            )
-            .as_bool()
-            || PeekMessageW(
-                &raw mut message,
-                Some(hwnd),
-                WM_MOUSEWHEEL,
-                WM_MOUSEWHEEL,
-                PM_NOREMOVE,
-            )
-            .as_bool()
-    }
+fn has_pending_input() -> bool {
+    let flags = QS_KEY | QS_MOUSEBUTTON | QS_POSTMESSAGE;
+    let status = unsafe {
+        // SAFETY: GetQueueStatus reads the calling UI thread's queue state without removing
+        // queued messages or dispatching inbound cross-thread sent messages.
+        GetQueueStatus(flags)
+    };
+    (status >> 16) != 0
 }
 
 fn capture_foreground_windows(foreground: HWND) -> Vec<isize> {
@@ -375,5 +388,161 @@ mod tests {
             Some(app.0.0 as isize),
             "a listed foreground must remain ahead of every owner",
         );
+    }
+
+    struct PendingInputProbe {
+        hwnd: HWND,
+        instance: windows::Win32::Foundation::HINSTANCE,
+    }
+
+    const WM_SENT_PROBE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_USER + 77;
+    static SENT_PROBE_DISPATCHED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    unsafe extern "system" fn pending_input_probe_proc(
+        hwnd: HWND,
+        message: u32,
+        wparam: windows::Win32::Foundation::WPARAM,
+        lparam: windows::Win32::Foundation::LPARAM,
+    ) -> windows::Win32::Foundation::LRESULT {
+        std::panic::catch_unwind(|| {
+            if message == WM_SENT_PROBE {
+                SENT_PROBE_DISPATCHED.store(true, std::sync::atomic::Ordering::SeqCst);
+                return windows::Win32::Foundation::LRESULT(1);
+            }
+            // SAFETY: Windows supplies valid message parameters for DefWindowProcW.
+            unsafe {
+                windows::Win32::UI::WindowsAndMessaging::DefWindowProcW(
+                    hwnd, message, wparam, lparam,
+                )
+            }
+        })
+        .unwrap_or_default()
+    }
+
+    impl PendingInputProbe {
+        fn new() -> Self {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, RegisterClassExW, WINDOW_EX_STYLE, WNDCLASSEXW, WS_POPUP,
+            };
+            use windows::core::w;
+
+            let instance = crate::win32::module_instance()
+                .unwrap_or_else(|error| panic!("could not resolve module instance: {error}"));
+            let class = WNDCLASSEXW {
+                cbSize: u32::try_from(std::mem::size_of::<WNDCLASSEXW>()).unwrap_or_default(),
+                lpfnWndProc: Some(pending_input_probe_proc),
+                hInstance: instance,
+                lpszClassName: w!("AltTabioPendingInputProbe"),
+                ..Default::default()
+            };
+            // SAFETY: `class` has a static name and a panic-contained window procedure.
+            assert_ne!(unsafe { RegisterClassExW(&raw const class) }, 0);
+            // SAFETY: this thread owns the hidden probe window until Drop destroys it.
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    class.lpszClassName,
+                    w!("Pending input probe"),
+                    WS_POPUP,
+                    0,
+                    0,
+                    10,
+                    10,
+                    None,
+                    None,
+                    Some(instance),
+                    None,
+                )
+            }
+            .unwrap_or_else(|error| panic!("could not create probe window: {error}"));
+            Self { hwnd, instance }
+        }
+
+        fn drain(&self) {
+            use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW};
+
+            let mut msg = MSG::default();
+            // SAFETY: `msg` is writable and `self.hwnd` belongs to this thread.
+            while unsafe { PeekMessageW(&raw mut msg, Some(self.hwnd), 0, 0, PM_REMOVE) }.as_bool()
+            {
+            }
+        }
+    }
+
+    impl Drop for PendingInputProbe {
+        fn drop(&mut self) {
+            use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, UnregisterClassW};
+            use windows::core::w;
+
+            // SAFETY: `self.hwnd` is owned by this thread and destroyed before unregistering its class.
+            let destroyed = unsafe { DestroyWindow(self.hwnd) };
+            if let Err(error) = destroyed {
+                eprintln!("Could not destroy pending-input probe window: {error}");
+            }
+            // SAFETY: all windows using this probe class have been destroyed.
+            let unregistered =
+                unsafe { UnregisterClassW(w!("AltTabioPendingInputProbe"), Some(self.instance)) };
+            if let Err(error) = unregistered {
+                eprintln!("Could not unregister pending-input probe class: {error}");
+            }
+        }
+    }
+
+    #[test]
+    fn has_pending_input_detects_queued_input_without_dispatching_sent_messages() {
+        use crate::app_messages::WM_HOOK_ACTION;
+        use std::sync::atomic::Ordering;
+        use std::thread;
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            PostMessageW, SendNotifyMessageW, WM_CHAR, WM_KEYDOWN, WM_MOUSEWHEEL, WM_SYSKEYDOWN,
+        };
+
+        let probe = PendingInputProbe::new();
+        probe.drain();
+        assert!(!has_pending_input());
+
+        for message in [
+            WM_HOOK_ACTION,
+            WM_KEYDOWN,
+            WM_SYSKEYDOWN,
+            WM_CHAR,
+            WM_MOUSEWHEEL,
+        ] {
+            // SAFETY: `probe.hwnd` is live on this thread; posting input verifies detection.
+            let posted = unsafe { PostMessageW(Some(probe.hwnd), message, WPARAM(0), LPARAM(0)) };
+            assert!(posted.is_ok());
+            assert!(
+                has_pending_input(),
+                "queued message {message:#x} must be detected as pending input"
+            );
+            probe.drain();
+        }
+
+        SENT_PROBE_DISPATCHED.store(false, Ordering::SeqCst);
+        let raw_hwnd = probe.hwnd.0 as isize;
+        let sender = thread::spawn(move || {
+            // SAFETY: `raw_hwnd` stays live until after `sender.join()` below.
+            unsafe {
+                SendNotifyMessageW(
+                    HWND(raw_hwnd as *mut c_void),
+                    WM_SENT_PROBE,
+                    WPARAM(0),
+                    LPARAM(0),
+                )
+            }
+        });
+        let send_result = sender
+            .join()
+            .unwrap_or_else(|_| panic!("sender thread panicked"));
+        assert!(send_result.is_ok());
+        assert!(!has_pending_input());
+        assert!(
+            !SENT_PROBE_DISPATCHED.load(Ordering::SeqCst),
+            "has_pending_input must not dispatch cross-thread sent messages while App is borrowed"
+        );
+        probe.drain();
+        assert!(SENT_PROBE_DISPATCHED.load(Ordering::SeqCst));
     }
 }

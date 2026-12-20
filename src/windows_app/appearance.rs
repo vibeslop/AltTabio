@@ -19,6 +19,7 @@ impl App {
         if changed {
             self.resolved_theme = resolved_theme;
             self.renderer.set_theme(resolved_theme);
+            self.task_icons.invalidate();
             if let Some(tray) = self.tray.as_mut() {
                 tray.set_theme(resolved_theme);
             }

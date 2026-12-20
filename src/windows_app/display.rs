@@ -45,12 +45,10 @@ impl App {
     }
 
     pub(super) fn handle_display_changed(&mut self) {
+        self.task_icons.invalidate();
         self.recreate_preview();
-        match position_on_cursor_monitor(self.hwnd) {
-            Ok(_) => {}
-            Err(error) => {
-                eprintln!("Could not reposition the overlay after the display changed: {error}");
-            }
+        if let Err(error) = position_on_cursor_monitor(self.hwnd) {
+            eprintln!("Could not reposition the overlay after the display changed: {error}");
         }
         self.sync_content_size();
         if let Err(error) = self.renderer.prepare(self.hwnd) {
@@ -62,6 +60,7 @@ impl App {
     }
 
     fn refresh_display_content(&mut self) {
+        self.task_icons.invalidate();
         self.recreate_preview();
         self.sync_content_size();
         if let Err(error) = self.renderer.prepare(self.hwnd) {

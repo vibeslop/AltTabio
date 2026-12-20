@@ -38,11 +38,12 @@ enum BitmapKey {
     Unmanaged(isize),
 }
 
-/// Device-dependent copies are bounded by the current owned-icon snapshot and render target.
+/// Device-dependent icon bitmaps cached across snapshots and pruned with `TaskIcons`.
 pub(super) struct IconBitmaps {
     factory: IWICImagingFactory,
     owner: Weak<()>,
     prune_generation: u64,
+    snapshot_generation: u64,
     bitmaps: HashMap<BitmapKey, Result<ID2D1Bitmap>>,
 }
 
@@ -55,6 +56,7 @@ impl IconBitmaps {
             factory,
             owner: Weak::new(),
             prune_generation: 0,
+            snapshot_generation: 0,
             bitmaps: HashMap::new(),
         })
     }
@@ -69,12 +71,19 @@ impl IconBitmaps {
             self.clear();
             self.owner = owner;
             self.prune_generation = icons.prune_generation();
-        } else if self.prune_generation != icons.prune_generation() {
+            self.snapshot_generation = icons.snapshot_generation();
+            return;
+        }
+        if self.prune_generation != icons.prune_generation() {
             self.bitmaps.retain(|key, _| match key {
                 BitmapKey::Managed(id) => icons.contains_icon_id(*id),
                 BitmapKey::Unmanaged(_) => false,
             });
             self.prune_generation = icons.prune_generation();
+        }
+        if self.snapshot_generation != icons.snapshot_generation() {
+            self.bitmaps.retain(|_, result| result.is_ok());
+            self.snapshot_generation = icons.snapshot_generation();
         }
     }
 
@@ -151,5 +160,36 @@ fn load_bitmap(
         let source = factory.CreateBitmapFromHICON(icon)?;
         let pixels = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &source)?;
         target.CreateBitmapFromWicBitmap(&pixels, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::ComApartment;
+    use std::time::Instant;
+    use windows::core::HRESULT;
+
+    #[test]
+    fn failed_icon_bitmap_entries_clear_on_next_snapshot_so_transient_errors_retry() -> Result<()> {
+        let _apartment = ComApartment::initialize()?;
+        let mut bitmaps = IconBitmaps::new()?;
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        bitmaps.for_snapshot(&icons);
+
+        bitmaps.bitmaps.insert(
+            BitmapKey::Managed(1),
+            Err(Error::from_hresult(HRESULT(0x8000_4005_u32.cast_signed()))),
+        );
+        bitmaps.for_snapshot(&icons);
+        assert_eq!(bitmaps.bitmaps.len(), 1);
+
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        bitmaps.for_snapshot(&icons);
+        assert!(bitmaps.bitmaps.is_empty());
+        Ok(())
     }
 }

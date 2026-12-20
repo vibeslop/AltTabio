@@ -249,17 +249,23 @@ fn create_switch_task(
         if let Some(cached) = snapshot.icons.cached_window_icon(hwnd, process.identity) {
             cached
         } else {
-            let icon_executable = hosted_app_executable(
+            let (icon_executable, allow_fallback_cache) = match hosted_app_executable(
                 hwnd,
                 &class_name,
                 &mut snapshot.budget,
                 Some(snapshot.processes),
-            )
-            .unwrap_or_else(|| process.executable.clone());
-            snapshot.icons.resolve_for_window(
+            ) {
+                HostedAppLookup::Resolved(executable) => (executable, true),
+                HostedAppLookup::NotHosted | HostedAppLookup::Missing => {
+                    (process.executable.clone(), true)
+                }
+                HostedAppLookup::BudgetExhausted => (process.executable.clone(), false),
+            };
+            snapshot.icons.resolve_uncached_for_window(
                 hwnd,
                 process.identity,
                 &icon_executable.to_string_lossy(),
+                allow_fallback_cache,
             )
         };
     Some(
@@ -282,17 +288,25 @@ fn excludes_current_process_window(
     process_id == current_process_id && class_name != settings_dialog::WINDOW_CLASS_NAME
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum HostedAppLookup {
+    NotHosted,
+    Resolved(PathBuf),
+    Missing,
+    BudgetExhausted,
+}
+
 fn hosted_app_executable(
     hwnd: HWND,
     class_name: &str,
     budget: &mut SnapshotQuery,
     mut processes: Option<&mut ProcessInfoCache>,
-) -> Option<PathBuf> {
-    if class_name != "ApplicationFrameWindow"
-        || budget.remaining_children == 0
-        || !budget.can_query()
-    {
-        return None;
+) -> HostedAppLookup {
+    if class_name != "ApplicationFrameWindow" {
+        return HostedAppLookup::NotHosted;
+    }
+    if budget.remaining_children == 0 || !budget.can_query() {
+        return HostedAppLookup::BudgetExhausted;
     }
     let mut children = WindowCollection::new(budget.remaining_children.min(MAX_CHILDREN_PER_FRAME));
     unsafe {
@@ -307,11 +321,12 @@ fn hosted_app_executable(
     budget.remaining_children -= children.handles.len();
     if let Err(error) = children.check() {
         eprintln!("Could not collect hosted app windows: {error}");
-        return None;
+        return HostedAppLookup::Missing;
     }
+    let truncated_children = children.is_full();
     for child in children.handles {
         if !budget.can_query() {
-            break;
+            return HostedAppLookup::BudgetExhausted;
         }
         if window_class_name(child) != "Windows.UI.Core.CoreWindow" {
             continue;
@@ -330,10 +345,14 @@ fn hosted_app_executable(
                 .map(|process| process.executable)
         };
         if let Some(executable) = executable {
-            return Some(executable);
+            return HostedAppLookup::Resolved(executable);
         }
     }
-    None
+    if truncated_children {
+        HostedAppLookup::BudgetExhausted
+    } else {
+        HostedAppLookup::Missing
+    }
 }
 
 fn window_title(hwnd: HWND, buffer: &mut Vec<u16>) -> String {
@@ -524,7 +543,7 @@ mod tests {
             )?
         });
         let query = |class| hosted_app_executable(parent.0, class, &mut SnapshotQuery::new(), None);
-        assert!(query("ApplicationFrameWindow").is_none());
+        assert_eq!(query("ApplicationFrameWindow"), HostedAppLookup::Missing);
         // SAFETY: parent is live; the child class is registered above and remains live until drop.
         let _child = TestWindow(unsafe {
             CreateWindowExW(
@@ -544,13 +563,16 @@ mod tests {
         });
         let executable = ProcessInfo::query(std::process::id())?.executable;
         assert!(!executable.as_os_str().is_empty());
-        assert_eq!(query("ApplicationFrameWindow"), Some(executable));
-        assert!(query("OtherWindowClass").is_none());
+        assert_eq!(
+            query("ApplicationFrameWindow"),
+            HostedAppLookup::Resolved(executable)
+        );
+        assert_eq!(query("OtherWindowClass"), HostedAppLookup::NotHosted);
         let mut exhausted = SnapshotQuery::new();
         exhausted.remaining_children = 0;
-        assert!(
-            hosted_app_executable(parent.0, "ApplicationFrameWindow", &mut exhausted, None)
-                .is_none()
+        assert_eq!(
+            hosted_app_executable(parent.0, "ApplicationFrameWindow", &mut exhausted, None),
+            HostedAppLookup::BudgetExhausted
         );
         Ok(())
     }

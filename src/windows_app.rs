@@ -278,11 +278,8 @@ impl App {
     fn initialize(&mut self, hwnd: HWND, install_hooks: bool) -> std::result::Result<(), String> {
         self.hwnd = hwnd;
         self.recreate_preview();
-        match display::position_on_cursor_monitor(hwnd) {
-            Ok(_) => {}
-            Err(error) => {
-                eprintln!("Could not position the hidden overlay: {error}");
-            }
+        if let Err(error) = display::position_on_cursor_monitor(hwnd) {
+            eprintln!("Could not position the hidden overlay: {error}");
         }
         if let Err(error) = self.renderer.prepare(hwnd) {
             eprintln!("Could not prepare the overlay renderer: {error}");
