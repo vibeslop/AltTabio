@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_OWNER, GetForegroundWindow, GetWindow, IsWindowVisible, MSG, PM_NOREMOVE, PeekMessageW,
-    SW_HIDE, SW_SHOW, SW_SHOWNA, ShowWindow, WM_CHAR, WM_KEYDOWN, WM_MOUSEWHEEL,
+    SW_HIDE, SW_SHOWNA, ShowWindow, WM_CHAR, WM_KEYDOWN, WM_MOUSEWHEEL,
 };
 use windows::core::Error;
 
@@ -68,20 +68,14 @@ impl App {
         self.sync_filter_popup();
         self.sync_preview();
         unsafe {
-            // SAFETY: the HWND is live and owned by this UI thread.
-            let _was_visible = ShowWindow(
-                self.hwnd,
-                if self.pending_shell.is_some() {
-                    SW_SHOWNA
-                } else {
-                    SW_SHOW
-                },
-            );
+            // SAFETY: the HWND is live and owned by this UI thread. Showing without activation
+            // first lets the complete Direct2D frame present before cross-thread foreground handoff.
+            let _was_visible = ShowWindow(self.hwnd, SW_SHOWNA);
         }
+        self.draw_and_validate();
         if self.pending_shell.is_none() {
             self.focus_overlay();
         }
-        self.draw_and_validate();
     }
 
     pub(super) fn focus_overlay(&mut self) {
