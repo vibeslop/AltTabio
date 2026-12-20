@@ -11,6 +11,7 @@ pub mod failure_run;
 pub mod filter_feedback;
 pub mod hook_delivery;
 pub mod hook_flags;
+pub mod icon_scale;
 pub mod input;
 pub mod localization;
 pub mod overlay_layout;
