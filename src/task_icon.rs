@@ -159,7 +159,7 @@ fn window_app_id(hwnd: HWND) -> Result<String> {
         let mut key = PROPERTYKEY::default();
         PSGetPropertyKeyFromName(w!("System.AppUserModel.ID"), &raw mut key)?;
         let value = store.GetValue(&raw const key)?;
-        Ok(BSTR::try_from(&value)?.to_string())
+        Ok(BSTR::try_from(&value)?.display().to_string())
     }
 }
 

@@ -74,7 +74,7 @@ fn repair_definition(definition: &ITaskDefinition, executable: &Path) -> Result<
         let mut path = BSTR::new();
         action.Path(&raw mut path)?;
         if !super::paths_match(
-            &PathBuf::from(path.to_string().trim_matches('"')),
+            &PathBuf::from(path.display().to_string().trim_matches('"')),
             executable,
         ) {
             return Ok(false);
@@ -130,7 +130,7 @@ mod tests {
             // SAFETY: the interface is live and the initialized output owns the returned BSTR.
             definition.XmlText(&raw mut xml)?;
         }
-        Ok(xml.to_string())
+        Ok(xml.display().to_string())
     }
 
     #[test]
@@ -251,7 +251,7 @@ mod tests {
             let security =
                 original.GetSecurityDescriptor(DACL_SECURITY_INFORMATION.0.cast_signed())?;
             original.SetSecurityDescriptor(
-                &BSTR::from(format!("{security}(A;;FR;;;WD)")),
+                &BSTR::from(format!("{}(A;;FR;;;WD)", security.display())),
                 TASK_DONT_ADD_PRINCIPAL_ACE.0,
             )?;
             assert_ne!(

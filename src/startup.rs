@@ -32,7 +32,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
-use windows::core::{BOOL, BSTR, HRESULT, Interface, PCWSTR};
+use windows::core::{BOOL, BSTR, Interface, PCWSTR};
 
 mod migration;
 pub(crate) use migration::repair_legacy_task_timeout;
@@ -67,7 +67,7 @@ fn connect_scheduler() -> windows::core::Result<ITaskService> {
 fn task_is_missing(error: &windows::core::Error) -> bool {
     [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND]
         .iter()
-        .any(|code| error.code() == HRESULT::from_win32(code.0))
+        .any(|code| error.code() == code.to_hresult())
 }
 
 fn task_status(
@@ -395,7 +395,7 @@ fn task_targets_executable(
         let executable_action: IExecAction = action.cast()?;
         let mut command = BSTR::new();
         executable_action.Path(&raw mut command)?;
-        let command = command.to_string();
+        let command = command.display().to_string();
         Ok(paths_match(
             Path::new(command.trim().trim_matches('"')),
             executable,
@@ -712,9 +712,7 @@ mod tests {
         use windows::core::Error;
 
         for code in [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND] {
-            assert!(task_is_missing(&Error::from_hresult(HRESULT::from_win32(
-                code.0
-            ))));
+            assert!(task_is_missing(&Error::from_hresult(code.to_hresult())));
         }
         for code in [E_ACCESSDENIED, E_FAIL] {
             assert!(!task_is_missing(&Error::from_hresult(code)));

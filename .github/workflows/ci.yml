@@ -6,6 +6,11 @@ on:
     tags: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      cold:
+        description: Run all checks without restoring or saving Actions caches
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +43,7 @@ jobs:
       - *checkout
 
       - name: Cache Cargo downloads
+        if: inputs.cold != true
         uses: actions/cache@v6
         with:
           path: |
@@ -48,10 +54,30 @@ jobs:
       # Use the runner's Rust for early feedback. Windows checks the pinned toolchain.
       - run: cargo +stable test --locked --quiet --lib --tests
 
+  bindings:
+    name: Generate Windows bindings
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - run: |
+          cargo +stable clippy --quiet --locked -p alttabio-windows -- -D warnings
+          cp "$(find target -type f -path '*/out/bindings.rs')" bindings.rs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bindings-${{ github.run_attempt }}
+          path: bindings.rs
+          if-no-files-found: error
+          retention-days: 1
+
   windows:
+    permissions:
+      contents: read
+      actions: read
     name: ${{ matrix.project }} ${{ matrix.check }}
     runs-on: windows-latest
     env:
+      CARGO_HTTP_MULTIPLEXING: 'false'
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: '16'
       RUSTUP_HOME: ${{ github.workspace }}/.rustup
     strategy:
       fail-fast: false
@@ -65,29 +91,30 @@ jobs:
           - { project: signing, directory: tools/windows-update-signing, check: setup }
     defaults:
       run:
+        shell: cmd
         working-directory: ${{ matrix.directory }}
     steps:
-      - *checkout
+      # Fresh Windows runners only need the event SHA, including the merge commit for PRs.
+      - &windows-checkout
+        name: Check out the tested commit
+        shell: cmd
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          git -c advice.detachedHead=false -c credential.helper= -c "credential.helper=!gh auth git-credential"
+          clone --quiet --depth=1 --no-tags --revision=%GITHUB_SHA% "%GITHUB_SERVER_URL%/%GITHUB_REPOSITORY%.git" .
 
       - name: Restore pinned Rust toolchain
+        if: inputs.cold != true
         id: rust
         uses: actions/cache/restore@v6
         with:
           path: .rustup/toolchains
           key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
 
-      - name: Install pinned Rust toolchain
-        run: rustup show active-toolchain
-
-      # All Windows builds use the same toolchain. Upload it only once.
-      - name: Save pinned Rust toolchain
-        if: matrix.project == 'signing' && matrix.check == 'lint' && steps.rust.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .rustup/toolchains
-          key: ${{ steps.rust.outputs.cache-primary-key }}
-
       - name: Cache Cargo dependencies
+        if: inputs.cold != true
         id: cargo
         uses: actions/cache@v6
         with:
@@ -97,16 +124,79 @@ jobs:
             ${{ matrix.directory }}/target
           key: >-
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ matrix.project }}-${{ matrix.check }}-${{
-            hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.*', 'tools/windows-update-signing/Cargo.*') }}
+            hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.toml',
+            format('{0}/Cargo.*', matrix.directory), format('{0}/windows-bindings/*', matrix.directory)) }}
+
+      - name: Install pinned Rust and fetch locked dependencies in parallel
+        if: steps.rust.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $install = [Diagnostics.Process]::Start((Get-Command rustup.exe).Source, 'toolchain install --no-self-update')
+          $fetch = 0
+          if ('${{ steps.cargo.outputs.cache-hit }}' -ne 'true') {
+            # Only this fetch uses the runner's Rust. The installer inherited the isolated RUSTUP_HOME.
+            Remove-Item Env:RUSTUP_HOME
+            cargo +stable fetch --locked --quiet --target x86_64-pc-windows-msvc
+            $fetch = $LASTEXITCODE
+          }
+          $install.WaitForExit()
+          if ($fetch) { exit $fetch }
+          exit $install.ExitCode
+
+      # Compile the largest dependencies while Linux finishes generating bindings.
+      # If the artifact isn't ready, Cargo uses the same generator locally.
+      - name: Compile dependencies and fetch bindings from this run
+        if: matrix.project == 'AltTabio'
+        id: bindings
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK: ${{ matrix.check }}
+        run: |
+          download_bindings() {
+            gh run download "$GITHUB_RUN_ID" -n "bindings-$GITHUB_RUN_ATTEMPT" -D "$RUNNER_TEMP/bindings"
+          }
+
+          if [[ ! -s target/bindings.rs ]]; then
+            case "$CHECK" in
+              lint) mode=(check) ;;
+              test) mode=(build --profile test)
+                    export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld.exe ;;
+              release) mode=(build --release) ;;
+            esac
+            download_bindings &
+            download=$!
+            env -u GH_TOKEN cargo "${mode[@]}" --quiet --locked -p windows -p zip -p serde_json -p minisign-verify
+            if ! wait "$download" && ! download_bindings; then
+              echo 'Generating bindings on this runner.'
+              exit 0
+            fi
+            cp "$RUNNER_TEMP/bindings/bindings.rs" target/bindings.rs
+          fi
+          echo "ALTTABIO_WINDOWS_BINDINGS=$GITHUB_WORKSPACE/target/bindings.rs" >> "$GITHUB_ENV"
+          echo 'features=--no-default-features --features desktop' >> "$GITHUB_OUTPUT"
+
+      # All Windows builds use the same toolchain. Upload it only once.
+      - name: Save pinned Rust toolchain
+        if: inputs.cold != true && matrix.project == 'signing' && matrix.check == 'lint' && steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .rustup/toolchains
+          key: ${{ steps.rust.outputs.cache-primary-key }}
 
       - if: matrix.check == 'lint'
-        run: cargo fmt -- --check
+        run: cargo fmt --all -- --check
 
       - if: matrix.check == 'lint'
-        run: cargo clippy --locked --quiet --all-targets -- -D warnings
+        run: >-
+          cargo clippy --locked --quiet --all-targets ${{ steps.bindings.outputs.features }}
+          ${{ matrix.project == 'AltTabio' && '-p alttabio -p alttabio-windows' || '' }}
+          -- -D warnings
 
       - if: matrix.check == 'test'
-        run: cargo test --locked --quiet
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld.exe
+        run: cargo test --locked --quiet ${{ steps.bindings.outputs.features }}
 
       - name: Build the setup fixture tool
         if: matrix.check == 'setup'
@@ -118,44 +208,43 @@ jobs:
         working-directory: .
         run: tools/windows-setup/test.ps1 -SigningTool tools/windows-update-signing/target/debug/windows-update-signing.exe
 
-      - if: matrix.check == 'release'
-        run: cargo build --release --locked --quiet
-
-      - name: Verify Rust release artifact
+      - name: Build and verify the Rust release artifact
         if: matrix.check == 'release'
+        shell: pwsh
         run: |
+          cargo build --release --locked --quiet ${{ steps.bindings.outputs.features }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $artifact = Get-Item -LiteralPath target\release\AltTabio.exe
           if ($artifact.Length -le 0) { throw 'Rust release artifact is empty.' }
+          if ($artifact.VersionInfo.ProductName -cne 'AltTabio') { throw 'Missing AltTabio version resource.' }
 
       - name: Exclude local code from the dependency cache
-        if: steps.cargo.outputs.cache-hit != 'true'
-        run: |
-          $options = @('-p', 'alttabio')
-          if ('${{ matrix.project }}' -eq 'signing') { $options += @('-p', 'windows-update-signing') }
-          if ('${{ matrix.check }}' -eq 'release') { $options += '--release' }
-          cargo clean --locked --quiet @options
+        if: inputs.cold != true && steps.cargo.outputs.cache-hit != 'true'
+        run: >-
+          cargo clean --locked --quiet -p alttabio
+          -p ${{ matrix.project == 'AltTabio' && 'alttabio-windows' || 'windows-update-signing' }}
+          ${{ matrix.check == 'release' && '--release' || '' }}
 
   scripts:
     name: Windows release and install scripts
     runs-on: windows-latest
     steps:
-      - *checkout
+      - *windows-checkout
 
-      - name: Check which changes trigger a Windows release
+      - name: Check release detection and both PowerShell installers in parallel
         shell: bash
-        run: bash tests/release-changes.sh
-
-      - name: Check the install script in Windows PowerShell
-        shell: powershell
-        run: scripts/windows/test-bootstrap.ps1
-
-      - name: Check the install script in PowerShell 7
-        shell: pwsh
-        run: scripts/windows/test-bootstrap.ps1
+        run: |
+          powershell.exe -NoProfile -NonInteractive -File scripts/windows/test-bootstrap.ps1 &
+          ps5=$!
+          pwsh.exe -NoProfile -NonInteractive -File scripts/windows/test-bootstrap.ps1 &
+          ps7=$!
+          bash tests/release-changes.sh
+          wait "$ps5"
+          wait "$ps7"
 
   # Branch protection requires this check, including when a dependency fails or is skipped.
   verify:
-    needs: [release, portable, windows, scripts]
+    needs: [release, portable, bindings, windows, scripts]
     if: always()
     runs-on: ubuntu-24.04
     steps:

@@ -103,8 +103,8 @@ impl Resources {
         let radius = scale(12, dpi) as f32 / 2.0;
         let thumb = D2D1_ELLIPSE {
             point: Vector2 {
-                X: scale(if checked { 17 } else { 3 }, dpi) as f32 + radius,
-                Y: scale(4, dpi) as f32 + radius,
+                x: scale(if checked { 17 } else { 3 }, dpi) as f32 + radius,
+                y: scale(4, dpi) as f32 + radius,
             },
             radiusX: radius,
             radiusY: radius,

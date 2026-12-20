@@ -16,7 +16,7 @@ use windows::Win32::Foundation::{
 use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
-use windows::core::{Error, HRESULT, PCWSTR};
+use windows::core::{Error, PCWSTR};
 
 pub(super) const MAX_EXE: u64 = 50 * 1024 * 1024;
 
@@ -269,7 +269,7 @@ fn resource_failure(error: Error) -> Failure {
         ERROR_RESOURCE_LANG_NOT_FOUND,
     ]
     .into_iter()
-    .any(|code| error.code() == HRESULT::from_win32(code.0));
+    .any(|code| error.code() == code.to_hresult());
     if error.code().is_ok() || invalid_resource {
         invalid("The update has no valid version resource")
     } else {
