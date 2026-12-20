@@ -8,7 +8,7 @@ AltTabio is a free, open-source window switcher. On **64-bit Windows 10 and 11**
 - **Source:** https://github.com/vibeslop/AltTabio
 - **License:** MIT
 - **Price:** $0. No trial, no ads, no account, no paid tier.
-- **Version:** 1.4.1
+- **Version:** 1.5.0
 - **Platform:** 64-bit Windows 10 and 11
 - **Implementation:** Rust with Win32, Direct2D, DirectWrite, and DWM
 - **Network:** Release builds contact GitHub to check for and download updates. Automatic checks run after startup and then daily, with retries after failures, and can be turned off in Settings. Manual update checks remain available. No analytics.
