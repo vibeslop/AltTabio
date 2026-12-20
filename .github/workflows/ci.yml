@@ -19,13 +19,23 @@ env:
   CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
-  portable:
-    name: Portable tests
-    runs-on: ubuntu-24.04-arm
+  release:
+    name: Release scripts on Linux
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - run: shellcheck scripts/release-changes.sh tests/release-changes.sh
+      - run: bash tests/release-changes.sh
+
+  portable:
+    name: Portable tests
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
 
       # Use the runner's Rust for early feedback. Windows checks the pinned toolchain.
       - run: cargo +stable test --locked --quiet --lib --tests
@@ -49,9 +59,7 @@ jobs:
       run:
         working-directory: ${{ matrix.directory }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *checkout
 
       - name: Restore pinned Rust toolchain
         id: rust
@@ -122,9 +130,7 @@ jobs:
     name: Windows release and install scripts
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+      - *checkout
 
       - name: Check which changes trigger a Windows release
         shell: bash
@@ -140,9 +146,9 @@ jobs:
 
   # Branch protection requires this check, including when a dependency fails or is skipped.
   verify:
-    needs: [portable, windows, scripts]
+    needs: [release, portable, windows, scripts]
     if: always()
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass
         env:
