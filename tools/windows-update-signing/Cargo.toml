@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-alttabio = { path = "../.." }
+alttabio = { path = "../..", default-features = false }
 minisign = "=0.10.0"
 
 [lints.clippy]
@@ -13,3 +13,6 @@ all = "deny"
 pedantic = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
+
+[profile.test.package.scrypt]
+opt-level = 2

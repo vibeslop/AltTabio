@@ -7,8 +7,23 @@ description = "AltTabio window switcher for Windows"
 repository = "https://github.com/vibeslop/AltTabio"
 publish = false
 
+[workspace]
+members = ["windows-bindings"]
+default-members = ["."]
+exclude = ["tools/windows-update-signing"]
+
 [features]
-dev-manifest = []
+default = ["desktop", "windows?/generate"]
+desktop = [
+    "dep:embed-resource",
+    "dep:find-msvc-tools",
+    "dep:flate2",
+    "dep:serde_json",
+    "dep:windows",
+    "dep:windows-numerics",
+    "dep:zip",
+]
+dev-manifest = ["desktop", "windows?/generate"]
 
 [lib]
 path = "src/alttabio.rs"
@@ -16,55 +31,23 @@ path = "src/alttabio.rs"
 [[bin]]
 name = "AltTabio"
 path = "src/main.rs"
+required-features = ["desktop"]
 
 [dependencies]
 minisign-verify = "0.3.0"
 
 [target.'cfg(windows)'.dependencies]
-serde_json = "1.0"
-zip = { version = "8.6", default-features = false, features = ["deflate-flate2"] }
-flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
-windows = { version = "0.62.2", features = [
-    "Win32_Networking_WinHttp",
-    "Win32_Foundation",
-    "Win32_Globalization",
-    "Win32_Graphics_Direct2D",
-    "Win32_Graphics_Direct2D_Common",
-    "Win32_Graphics_DirectWrite",
-    "Win32_Graphics_Dwm",
-    "Win32_Graphics_Dxgi_Common",
-    "Win32_Graphics_Gdi",
-    "Win32_Graphics_Imaging",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Security_Cryptography",
-    "Win32_Storage_FileSystem",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
-    "Win32_System_DataExchange",
-    "Win32_System_Environment",
-    "Win32_System_LibraryLoader",
-    "Win32_System_Memory",
-    "Win32_System_Ole",
-    "Win32_System_Registry",
-    "Win32_System_StationsAndDesktops",
-    "Win32_System_SystemInformation",
-    "Win32_System_SystemServices",
-    "Win32_System_TaskScheduler",
-    "Win32_System_Threading",
-    "Win32_System_Variant",
-    "Win32_UI_Accessibility",
-    "Win32_UI_Controls",
-    "Win32_UI_HiDpi",
-    "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_Shell",
-    "Win32_UI_Shell_PropertiesSystem",
-    "Win32_UI_WindowsAndMessaging",
-] }
-windows-numerics = "0.3.1"
+serde_json = { version = "1.0", optional = true }
+zip = { version = "8.6", optional = true, default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", optional = true, default-features = false, features = ["rust_backend"] }
+windows = { package = "alttabio-windows", path = "windows-bindings", default-features = false, optional = true }
+windows-numerics = { version = "0.101.0", optional = true }
 
-[target.'cfg(windows)'.build-dependencies]
-embed-resource = "3.0.11"
+[target.'cfg(all(windows, target_env = "msvc"))'.build-dependencies]
+find-msvc-tools = { version = "0.1.9", optional = true }
+
+[target.'cfg(all(windows, not(target_env = "msvc")))'.build-dependencies]
+embed-resource = { version = "3.0.11", optional = true }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -80,6 +63,9 @@ unimplemented = "deny"
 let_underscore_must_use = "deny"
 undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
+
+[profile.test.package.minisign-verify]
+opt-level = 2
 
 [profile.release]
 codegen-units = 1

@@ -145,7 +145,7 @@ impl Request {
             Ok((status, length)) if status == expected => Ok(length),
             Ok(_) => Err("The update connection reported an unexpected completion".to_owned()),
             Err(error) => Err(windows::core::Error::from_hresult(
-                windows::core::HRESULT::from_win32(error),
+                windows::core::WIN32_ERROR(error).to_hresult(),
             )
             .to_string()),
         }

@@ -325,16 +325,9 @@ fn junctions_are_rejected_without_following_their_target_permissions() -> Result
     let target = fixture.root.join("target");
     let junction = fixture.root.join("junction");
     std::fs::create_dir(&target).map_err(|error| error.to_string())?;
-    let created = Command::new(system_directory()?.join("WindowsPowerShell/v1.0/powershell.exe"))
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction -Path $env:ALTTABIO_TEST_JUNCTION -Target $env:ALTTABIO_TEST_TARGET | Out-Null",
-        ])
-        .env("ALTTABIO_TEST_JUNCTION", &junction)
-        .env("ALTTABIO_TEST_TARGET", &target)
+    let created = Command::new(system_directory()?.join("cmd.exe"))
+        .current_dir(&fixture.root)
+        .args(["/d", "/c", "mklink", "/J", "junction", "target"])
         .output()
         .map_err(|error| error.to_string())?;
     if !created.status.success() {

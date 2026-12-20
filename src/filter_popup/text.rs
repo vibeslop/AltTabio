@@ -88,7 +88,7 @@ impl TextRun {
                 layout.HitTestTextRange(
                     start,
                     length,
-                    origin.X,
+                    origin.x,
                     0.0,
                     Some(&mut selection),
                     &raw mut count,
@@ -100,7 +100,7 @@ impl TextRun {
             layout,
             origin,
             clip,
-            caret_x: (origin.X + x + 1.0).min(clip.right - 1.0),
+            caret_x: (origin.x + x + 1.0).min(clip.right - 1.0),
             selection,
             scroll,
         })
@@ -148,7 +148,7 @@ impl TextRun {
         unsafe {
             // SAFETY: the layout is live and all hit-test outputs are writable for this call.
             self.layout.HitTestPoint(
-                x - self.origin.X,
+                x - self.origin.x,
                 self.clip.bottom / 2.0,
                 &raw mut trailing,
                 &raw mut inside,
