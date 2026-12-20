@@ -36,8 +36,16 @@ impl InputProvenance {
     }
 }
 
-/// Isolated modifier and switch-gesture tracking for injected keyboard macros (`Win+Tab` and
-/// `Alt+Tab`), kept strictly separate from physical modifier state and privileged overlay commands.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum InjectedAltRelease {
+    #[default]
+    Forward,
+    Mask,
+    MaskAndActivate,
+}
+
+/// Injected shortcuts and remapped modifiers stay separate from physical modifier state
+/// and privileged overlay commands.
 #[derive(Debug, Default)]
 pub(super) struct InjectedShortcutState {
     win_keys: u8,
@@ -47,14 +55,26 @@ pub(super) struct InjectedShortcutState {
     suppressed_alt_keys: u8,
     suppressed_shift_keys: u8,
     win_gesture_active: bool,
-    alt_gesture_active: bool,
+    alt_release: InjectedAltRelease,
     suppressed_tab_release: bool,
 }
 
 impl InjectedShortcutState {
     pub(super) const fn reset_gestures(&mut self) {
         self.win_gesture_active = false;
-        self.alt_gesture_active = false;
+        self.alt_release = InjectedAltRelease::Forward;
+    }
+
+    pub(super) const fn cancel_alt_switch(&mut self) {
+        if matches!(self.alt_release, InjectedAltRelease::MaskAndActivate) {
+            self.alt_release = InjectedAltRelease::Mask;
+        }
+    }
+
+    pub(super) fn is_alt_tab_repeat(&self, event: KeyEvent) -> bool {
+        event.key == Key::Tab
+            && event.system_alt_down
+            && self.alt_release == InjectedAltRelease::MaskAndActivate
     }
 }
 
@@ -111,6 +131,30 @@ impl HookState {
             || self.any_alt_key_down()
             || self.owned_key_is_down(Key::LeftWindows)
             || self.owned_key_is_down(Key::RightWindows)
+    }
+
+    pub(super) fn process_remapped_alt_tab(
+        &mut self,
+        event: KeyEvent,
+        settings: HookSettings,
+        key_was_down: bool,
+    ) -> Option<HookOutcome> {
+        if event.key != Key::Tab
+            || event.transition != KeyTransition::Pressed
+            || !event.system_alt_down
+            || !settings.replace_alt_tab
+            || self.injected.alt_keys & !self.injected.suppressed_alt_keys == 0
+            || self.injected.win_keys != 0
+            || self.physical_switch_busy()
+        {
+            return None;
+        }
+        self.injected.alt_release = InjectedAltRelease::MaskAndActivate;
+        if !key_was_down {
+            self.suppress_owned_key_release(Key::Tab);
+        }
+        let delta = if self.shift_down() { -1 } else { 1 };
+        Some(HookOutcome::one(true, InputAction::Switch(delta)))
     }
 
     fn replay_masked_modifier_release(&mut self, key: Key) {
@@ -231,29 +275,24 @@ impl HookState {
         self.injected.alt_keys &= !mask;
         let suppressed_down = self.injected.suppressed_alt_keys & mask != 0;
         self.injected.suppressed_alt_keys &= !mask;
-        let had_gesture = self.injected.alt_gesture_active;
-        let completed = had_gesture && self.injected.alt_keys == 0;
-        if completed {
-            self.injected.alt_gesture_active = false;
+        let release = self.injected.alt_release;
+        let last_alt = self.injected.alt_keys == 0;
+        if last_alt {
+            self.injected.alt_release = InjectedAltRelease::Forward;
         }
-        let finish = |suppress: bool| {
-            if completed {
-                HookOutcome::one(suppress, InputAction::AltReleased)
-            } else {
-                HookOutcome {
-                    suppress,
-                    ..HookOutcome::default()
-                }
+        if !suppressed_down {
+            if !was_down {
+                return None;
             }
-        };
-        if suppressed_down {
-            return Some(finish(true));
-        }
-        if had_gesture && was_down {
+            if release == InjectedAltRelease::Forward {
+                return Some(HookOutcome::default());
+            }
             self.replay_masked_modifier_release(key);
-            return Some(finish(true));
         }
-        was_down.then(HookOutcome::default)
+        if last_alt && release == InjectedAltRelease::MaskAndActivate {
+            return Some(HookOutcome::one(true, InputAction::AltReleased));
+        }
+        Some(HookOutcome::suppressed())
     }
 
     fn process_injected_tab(&mut self, settings: HookSettings) -> Option<HookOutcome> {
@@ -268,7 +307,7 @@ impl HookState {
         if win_tab {
             self.injected.win_gesture_active = true;
         } else {
-            self.injected.alt_gesture_active = true;
+            self.injected.alt_release = InjectedAltRelease::MaskAndActivate;
         }
         self.injected.suppressed_tab_release = true;
         let delta = if self.injected.shift_keys != 0 { -1 } else { 1 };
@@ -288,6 +327,129 @@ mod tests {
 
     fn key(state: &mut HookState, source: InputProvenance, event: KeyEvent) -> Option<HookOutcome> {
         state.process_key_from(source, event, HookSettings::default())
+    }
+
+    fn system_tab() -> KeyEvent {
+        KeyEvent {
+            system_alt_down: true,
+            ..KeyEvent::pressed(Key::Tab, Modifiers::default())
+        }
+    }
+
+    fn with_remapped_alt() -> HookState {
+        let mut state = HookState::default();
+        let alt = KeyEvent::pressed(Key::RightAlt, Modifiers::default());
+        assert_eq!(key(&mut state, INJECTED, alt), Some(HookOutcome::default()));
+        state
+    }
+
+    #[test]
+    fn remapped_alt_uses_physical_tab_and_shift_but_finishes_on_injected_alt_up() {
+        let mut state = with_remapped_alt();
+        let plain = Modifiers::default();
+        let pass = Some(HookOutcome::default());
+        let suppress = Some(HookOutcome::suppressed());
+        let tab_up = KeyEvent::released(Key::Tab, plain);
+        let alt_up = KeyEvent::released(Key::RightAlt, plain);
+        let shift = KeyEvent::pressed(Key::LeftShift, plain);
+        assert_eq!(key(&mut state, REPLAY, system_tab()), None);
+        assert_eq!(
+            key(&mut state, PHYSICAL, system_tab()),
+            Some(HookOutcome::one(true, InputAction::Switch(1)))
+        );
+        assert!(!state.any_alt_key_down());
+        assert!(!state.switch_gesture_active());
+        assert_eq!(key(&mut state, INJECTED, tab_up), None);
+        assert_eq!(key(&mut state, PHYSICAL, tab_up), suppress);
+        assert_eq!(key(&mut state, PHYSICAL, alt_up), pass);
+        state.set_overlay_active(true);
+        let _shift = key(&mut state, PHYSICAL, shift);
+        for _ in 0..2 {
+            assert_eq!(
+                key(&mut state, PHYSICAL, system_tab()),
+                Some(HookOutcome::one(true, InputAction::Switch(-1)))
+            );
+        }
+        assert_eq!(
+            key(&mut state, INJECTED, alt_up),
+            Some(HookOutcome::one(true, InputAction::AltReleased))
+        );
+        assert_eq!(key(&mut state, PHYSICAL, tab_up), suppress);
+        state.set_overlay_active(false);
+        assert_eq!(key(&mut state, PHYSICAL, system_tab()), pass);
+    }
+
+    #[test]
+    fn remapped_alt_cannot_override_passthrough_or_claim_a_preheld_tab() {
+        let mut state = with_remapped_alt();
+        let plain = Modifiers::default();
+        let tab_up = KeyEvent::released(Key::Tab, plain);
+        let alt_up = KeyEvent::released(Key::RightAlt, plain);
+        let pass = Some(HookOutcome::default());
+        let disabled = HookSettings {
+            replace_alt_tab: false,
+            ..HookSettings::default()
+        };
+        assert_eq!(
+            state.process_key_from(PHYSICAL, system_tab(), disabled),
+            pass
+        );
+        assert_eq!(key(&mut state, PHYSICAL, tab_up), pass);
+        state.set_interception_suspended(true);
+        assert_eq!(key(&mut state, PHYSICAL, system_tab()), pass);
+        state.set_interception_suspended(false);
+        assert_eq!(key(&mut state, PHYSICAL, system_tab()), pass);
+        assert_eq!(key(&mut state, PHYSICAL, tab_up), pass);
+        assert_eq!(key(&mut state, INJECTED, alt_up), pass);
+        assert_eq!(state.take_replayed_key_events(), [None; 3]);
+    }
+
+    #[test]
+    fn cancelling_a_remapped_switch_keeps_held_tab_repeats_suppressed() {
+        let mut state = with_remapped_alt();
+        let _tab = key(&mut state, PHYSICAL, system_tab());
+        state.set_overlay_active(true);
+        let escape = KeyEvent::pressed(Key::Escape, Modifiers::default());
+        let _cancel = key(&mut state, PHYSICAL, escape);
+        state.set_overlay_active(false);
+        assert_eq!(
+            key(&mut state, PHYSICAL, system_tab()),
+            Some(HookOutcome::suppressed())
+        );
+    }
+
+    #[test]
+    fn typing_during_remapped_alt_tab_masks_alt_up_without_activating_a_result() {
+        let mut state = with_remapped_alt();
+        let plain = Modifiers::default();
+        let alt_up = KeyEvent::released(Key::RightAlt, plain);
+        let _tab = key(&mut state, PHYSICAL, system_tab());
+        state.set_overlay_active(true);
+        let search = HookSettings {
+            search_active: true,
+            ..HookSettings::default()
+        };
+        let letter = KeyEvent::pressed(Key::Other(0x46), plain).with_text('f');
+        assert_eq!(state.process_key_from(INJECTED, letter, search), None);
+        assert_eq!(
+            state.process_key_from(PHYSICAL, letter, search),
+            Some(HookOutcome::one(
+                true,
+                InputAction::AppendSearchCharacter('f')
+            ))
+        );
+        assert_eq!(
+            key(&mut state, INJECTED, alt_up),
+            Some(HookOutcome::suppressed())
+        );
+        assert_eq!(
+            state.take_replayed_key_events(),
+            [
+                Some(ReplayedKeyEvent::pressed(MENU_MASK_KEY)),
+                Some(ReplayedKeyEvent::released(MENU_MASK_KEY)),
+                Some(ReplayedKeyEvent::released(Key::RightAlt)),
+            ]
+        );
     }
 
     #[test]

@@ -309,6 +309,51 @@ mod tests {
     }
 
     #[test]
+    fn remapped_alt_requires_a_physical_system_tab_with_alt_down() {
+        use alttabio::input::{HookOutcome, InputAction};
+        use windows::Win32::UI::Input::KeyboardAndMouse::{VK_RMENU, VK_TAB};
+        use windows::Win32::UI::WindowsAndMessaging::{KBDLLHOOKSTRUCT_FLAGS, WM_SYSKEYDOWN};
+
+        for (message, flags, switches) in [
+            (WM_KEYDOWN, LLKHF_ALTDOWN, false),
+            (WM_SYSKEYDOWN, KBDLLHOOKSTRUCT_FLAGS::default(), false),
+            (WM_SYSKEYDOWN, LLKHF_ALTDOWN, true),
+        ] {
+            CONTEXT.with(|slot| *slot.borrow_mut() = Some(test_context()));
+            let send = |key, message, flags| {
+                let data = KBDLLHOOKSTRUCT {
+                    vkCode: u32::from(key),
+                    flags,
+                    ..Default::default()
+                };
+                process_keyboard_message(
+                    WPARAM(message as usize),
+                    LPARAM((&raw const data) as isize),
+                )
+            };
+            assert_eq!(
+                send(
+                    VK_RMENU.0,
+                    WM_SYSKEYDOWN,
+                    LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED
+                ),
+                Some(HookOutcome::default())
+            );
+            let tab = send(VK_TAB.0, message, flags);
+            assert_eq!(tab.map(|outcome| outcome.suppress), Some(switches));
+            assert_eq!(
+                tab.and_then(|outcome| outcome.actions().next()),
+                switches.then_some(InputAction::Switch(1))
+            );
+            assert_eq!(
+                process_with_context(|context| context.keyboard_state.key_state(VK_RMENU)),
+                Some(0)
+            );
+            CONTEXT.with(|slot| *slot.borrow_mut() = None);
+        }
+    }
+
+    #[test]
     fn physical_shortcuts_still_open_and_request_window_commands() {
         CONTEXT.with(|slot| *slot.borrow_mut() = Some(test_context()));
         let press = |vk_code| {

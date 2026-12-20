@@ -227,8 +227,7 @@ impl HookState {
 
     pub fn set_overlay_active(&mut self, active: bool) {
         if !active {
-            self.alt_switch_gesture_active = false;
-            self.win_switch_gesture_active = false;
+            self.cancel_keyboard_switches();
             if self.mouse.is_active() {
                 self.mouse.cancel();
             }
@@ -273,6 +272,12 @@ impl HookState {
         self.injected.reset_gestures();
     }
 
+    fn cancel_keyboard_switches(&mut self) {
+        self.alt_switch_gesture_active = false;
+        self.win_switch_gesture_active = false;
+        self.injected.cancel_alt_switch();
+    }
+
     #[must_use]
     pub fn process_mouse(&mut self, event: MouseEvent, settings: HookSettings) -> HookOutcome {
         let mut outcome = self.mouse.process(
@@ -295,8 +300,7 @@ impl HookState {
             .actions()
             .any(|action| matches!(action, InputAction::MouseWheel(_, _)))
         {
-            self.alt_switch_gesture_active = false;
-            self.win_switch_gesture_active = false;
+            self.cancel_keyboard_switches();
         }
         if event == MouseEvent::RightButtonPressed
             && self.overlay_active
@@ -336,15 +340,12 @@ impl HookState {
         if let Some(outcome) = self.process_retained_key(event, settings) {
             return outcome;
         }
-        let switching_allowed = ![
-            Key::Alt,
-            Key::LeftAlt,
-            Key::RightAlt,
-            Key::LeftWindows,
-            Key::RightWindows,
-        ]
-        .into_iter()
-        .any(|key| self.key_passes_until_release(key));
+        let switching_allowed = self.switching_allowed();
+        if switching_allowed
+            && let Some(outcome) = self.process_remapped_alt_tab(event, settings, key_was_down)
+        {
+            return outcome;
+        }
         if let Some(outcome) = self.process_alt_key_transition(event, settings) {
             return outcome;
         }
@@ -461,6 +462,7 @@ impl HookState {
         }
         if event.transition == KeyTransition::Pressed
             && !self.switch_gesture_active()
+            && !self.injected.is_alt_tab_repeat(event)
             && !settings.search_active
             && (self.owned_key_release_pending(event.key)
                 || shift_mask(event.key).is_some_and(|mask| self.suppressed_shift_keys & mask != 0))
@@ -472,6 +474,18 @@ impl HookState {
 
     fn key_passes_until_release(&self, key: Key) -> bool {
         self.interception.passthrough_keys.contains(key)
+    }
+
+    fn switching_allowed(&self) -> bool {
+        ![
+            Key::Alt,
+            Key::LeftAlt,
+            Key::RightAlt,
+            Key::LeftWindows,
+            Key::RightWindows,
+        ]
+        .into_iter()
+        .any(|key| self.key_passes_until_release(key))
     }
 
     fn process_unintercepted_key(&mut self, event: KeyEvent) -> HookOutcome {
@@ -542,6 +556,7 @@ impl HookState {
         {
             self.mouse.cancel();
             self.alt_switch_gesture_active = false;
+            self.injected.cancel_alt_switch();
             self.suppress_owned_key_release(event.key);
             return Some(HookOutcome::one(true, action));
         }
@@ -621,6 +636,7 @@ impl HookState {
             return None;
         }
         self.mouse.cancel();
+        self.injected.cancel_alt_switch();
         self.alt_switch_gesture_active = alt_tab;
         self.win_switch_gesture_active = windows_tab;
         if alt_tab {
@@ -789,8 +805,7 @@ impl HookState {
 
         if event.key == Key::Enter {
             self.mouse.cancel();
-            self.alt_switch_gesture_active = false;
-            self.win_switch_gesture_active = false;
+            self.cancel_keyboard_switches();
         }
         self.suppress_owned_key_release(event.key);
         let action = overlay_key_action(OverlayKeyEvent::pressed(event.key))?;
@@ -814,8 +829,7 @@ impl HookState {
         }
 
         self.mouse.cancel();
-        self.alt_switch_gesture_active = false;
-        self.win_switch_gesture_active = false;
+        self.cancel_keyboard_switches();
         self.suppress_owned_key_release(event.key);
         let action = overlay_key_action(OverlayKeyEvent::pressed(event.key))?;
         Some(HookOutcome::one(true, action))
@@ -873,8 +887,7 @@ impl HookState {
             || event.modifiers.shift
         {
             self.mouse.cancel();
-            self.alt_switch_gesture_active = false;
-            self.win_switch_gesture_active = false;
+            self.cancel_keyboard_switches();
         }
         self.suppress_owned_key_release(event.key);
         let action = if command == TextCommand::Backspace {
@@ -898,8 +911,7 @@ impl HookState {
             InputAction::AppendSearchCharacter(event.text.filter(|value| !value.is_control())?)
         };
         self.mouse.cancel();
-        self.alt_switch_gesture_active = false;
-        self.win_switch_gesture_active = false;
+        self.cancel_keyboard_switches();
         self.suppress_owned_key_release(event.key);
         Some(HookOutcome::one(true, action))
     }

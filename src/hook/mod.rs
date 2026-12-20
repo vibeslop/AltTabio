@@ -41,7 +41,7 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, HHOOK,
-    KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostMessageW,
+    KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostMessageW,
     PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL,
     WH_MOUSE_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_QUIT,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
@@ -453,7 +453,8 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
 }
 
 fn process_keyboard_message(wparam: WPARAM, lparam: LPARAM) -> Option<HookOutcome> {
-    let transition = match u32::try_from(wparam.0).ok()? {
+    let message = u32::try_from(wparam.0).ok()?;
+    let transition = match message {
         WM_KEYDOWN | WM_SYSKEYDOWN => KeyTransition::Pressed,
         WM_KEYUP | WM_SYSKEYUP => KeyTransition::Released,
         _ => return None,
@@ -504,6 +505,7 @@ fn process_keyboard_message(wparam: WPARAM, lparam: LPARAM) -> Option<HookOutcom
                 key,
                 transition,
                 modifiers,
+                system_alt_down: message == WM_SYSKEYDOWN && data.flags.contains(LLKHF_ALTDOWN),
                 text,
             },
             settings,
