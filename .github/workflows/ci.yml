@@ -2,55 +2,103 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    tags: ['**']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
 jobs:
-  verify:
-    runs-on: windows-latest
-
+  portable:
+    name: Portable tests
+    runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Check which changes trigger a Windows release
-        shell: bash
-        run: bash tests/release-changes.sh
+      # Use the runner's Rust for early feedback. Windows checks the pinned toolchain.
+      - run: cargo +stable test --locked --quiet --lib --tests
 
-      - name: Install Rust toolchain
+  windows:
+    name: ${{ matrix.project }} ${{ matrix.check }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [AltTabio, signing]
+        check: [lint, test, release]
+        exclude:
+          - { project: signing, check: release }
+        include:
+          - { project: AltTabio, directory: . }
+          - { project: signing, directory: tools/windows-update-signing }
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
 
-      - name: Verify Rust formatting
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.project }}-${{ matrix.check }}
+          workspaces: ${{ matrix.directory }}
+          cache-bin: false
+
+      - if: matrix.check == 'lint'
         run: cargo fmt -- --check
 
-      - name: Lint Rust
-        run: cargo clippy --quiet --all-targets -- -D warnings
+      - if: matrix.check == 'lint'
+        run: cargo clippy --locked --quiet --all-targets -- -D warnings
 
-      - name: Test Rust
-        run: cargo test --quiet
-
-      - name: Build Rust release executable
-        run: cargo build --release --quiet
-
-      - name: Verify signing tool formatting
-        run: cargo fmt --manifest-path tools/windows-update-signing/Cargo.toml -- --check
-
-      - name: Lint signing tool
-        run: cargo clippy --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet --all-targets -- -D warnings
-
-      - name: Test signing tool
-        run: cargo test --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet
+      - if: matrix.check == 'test'
+        run: cargo test --locked --quiet
 
       - name: Test Windows setup with an ephemeral signing key
+        if: matrix.project == 'signing' && matrix.check == 'test'
         shell: powershell
+        working-directory: .
         run: |
           cargo build --manifest-path tools/windows-update-signing/Cargo.toml --locked --quiet
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the fixture tool.' }
           tools/windows-setup/test.ps1 -SigningTool tools/windows-update-signing/target/debug/windows-update-signing.exe
 
-      # The install command runs in whichever PowerShell a visitor opens, so check it in both.
+      - if: matrix.check == 'release'
+        run: cargo build --release --locked --quiet
+
+      - name: Verify Rust release artifact
+        if: matrix.check == 'release'
+        run: |
+          $artifact = Get-Item -LiteralPath target\release\AltTabio.exe
+          if ($artifact.Length -le 0) { throw 'Rust release artifact is empty.' }
+
+  scripts:
+    name: Windows release and install scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check which changes trigger a Windows release
+        shell: bash
+        run: bash tests/release-changes.sh
+
       - name: Check the install script in Windows PowerShell
         shell: powershell
         run: scripts/windows/test-bootstrap.ps1
@@ -59,10 +107,15 @@ jobs:
         shell: pwsh
         run: scripts/windows/test-bootstrap.ps1
 
-      - name: Verify Rust release artifact
-        shell: pwsh
+  # Branch protection requires this check, including when a dependency fails or is skipped.
+  verify:
+    needs: [portable, windows, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          $artifact = Get-Item -LiteralPath target\release\AltTabio.exe
-          if ($artifact.Length -le 0) {
-            throw "Rust release artifact is empty."
-          }
+          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
