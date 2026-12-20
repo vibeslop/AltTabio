@@ -243,6 +243,7 @@ impl Renderer {
         };
         let draw_result = canvas.draw_switcher(
             switcher,
+            task_icons,
             preview_frame.map(|rect| PreviewFrame { rect, scale }),
             &mut self.utf16,
             &mut self.icons,

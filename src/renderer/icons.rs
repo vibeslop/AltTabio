@@ -32,11 +32,19 @@ impl fmt::Display for IconPassFailure {
     }
 }
 
-/// Device-dependent copies are bounded by the current owned-icon snapshot and render target.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum BitmapKey {
+    Managed(u64),
+    Unmanaged(isize),
+}
+
+/// Device-dependent icon bitmaps cached across snapshots and pruned with `TaskIcons`.
 pub(super) struct IconBitmaps {
     factory: IWICImagingFactory,
     owner: Weak<()>,
-    bitmaps: HashMap<isize, Result<ID2D1Bitmap>>,
+    prune_generation: u64,
+    snapshot_generation: u64,
+    bitmaps: HashMap<BitmapKey, Result<ID2D1Bitmap>>,
 }
 
 impl IconBitmaps {
@@ -47,6 +55,8 @@ impl IconBitmaps {
         Ok(Self {
             factory,
             owner: Weak::new(),
+            prune_generation: 0,
+            snapshot_generation: 0,
             bitmaps: HashMap::new(),
         })
     }
@@ -60,6 +70,20 @@ impl IconBitmaps {
         if !self.owner.ptr_eq(&owner) {
             self.clear();
             self.owner = owner;
+            self.prune_generation = icons.prune_generation();
+            self.snapshot_generation = icons.snapshot_generation();
+            return;
+        }
+        if self.prune_generation != icons.prune_generation() {
+            self.bitmaps.retain(|key, _| match key {
+                BitmapKey::Managed(id) => icons.contains_icon_id(*id),
+                BitmapKey::Unmanaged(_) => false,
+            });
+            self.prune_generation = icons.prune_generation();
+        }
+        if self.snapshot_generation != icons.snapshot_generation() {
+            self.bitmaps.retain(|_, result| result.is_ok());
+            self.snapshot_generation = icons.snapshot_generation();
         }
     }
 
@@ -67,6 +91,7 @@ impl IconBitmaps {
         &mut self,
         target: &ID2D1HwndRenderTarget,
         switcher: &Switcher,
+        task_icons: &TaskIcons,
         options: RenderOptions,
         layout: OverlayLayout,
         height: f32,
@@ -78,7 +103,10 @@ impl IconBitmaps {
             if task.icon_handle == 0 {
                 continue;
             }
-            let bitmap = self.bitmaps.entry(task.icon_handle).or_insert_with(|| {
+            let key = task_icons
+                .icon_id(task.icon_handle)
+                .map_or(BitmapKey::Unmanaged(task.icon_handle), BitmapKey::Managed);
+            let bitmap = self.bitmaps.entry(key).or_insert_with(|| {
                 load_bitmap(&self.factory, target, HICON(task.icon_handle as *mut _))
             });
             match bitmap {
@@ -132,5 +160,36 @@ fn load_bitmap(
         let source = factory.CreateBitmapFromHICON(icon)?;
         let pixels = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &source)?;
         target.CreateBitmapFromWicBitmap(&pixels, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::ComApartment;
+    use std::time::Instant;
+    use windows::core::HRESULT;
+
+    #[test]
+    fn failed_icon_bitmap_entries_clear_on_next_snapshot_so_transient_errors_retry() -> Result<()> {
+        let _apartment = ComApartment::initialize()?;
+        let mut bitmaps = IconBitmaps::new()?;
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        bitmaps.for_snapshot(&icons);
+
+        bitmaps.bitmaps.insert(
+            BitmapKey::Managed(1),
+            Err(Error::from_hresult(HRESULT(0x8000_4005_u32.cast_signed()))),
+        );
+        bitmaps.for_snapshot(&icons);
+        assert_eq!(bitmaps.bitmaps.len(), 1);
+
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        bitmaps.for_snapshot(&icons);
+        assert!(bitmaps.bitmaps.is_empty());
+        Ok(())
     }
 }

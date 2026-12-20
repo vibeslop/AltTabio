@@ -1,8 +1,10 @@
 use crate::win32::wide;
+use alttabio::process_identity::ProcessIdentity;
 use alttabio::task_query_budget::{IconQueryBudget, can_query_snapshot};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::c_void;
 use std::rc::{Rc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::UI::Shell::PropertiesSystem::{
     IPropertyStore, PSGetPropertyKeyFromName, SHGetPropertyStoreForWindow,
@@ -12,19 +14,86 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, DestroyIcon, GCLP_HICON, GCLP_HICONSM, GetClassLongPtrW, HICON, ICON_BIG, ICON_SMALL,
-    ICON_SMALL2, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON,
+    ICON_SMALL2, IsWindow, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON,
 };
 use windows::core::{BSTR, Error, PCWSTR, Result, w};
 
-/// Owns task icons for one task-list snapshot. Keep it alive until that list is replaced.
+const MAX_CACHED_WINDOW_ICONS: usize = 256;
+const MAX_CACHED_FILE_ICONS: usize = 128;
+const TIMED_OUT_RETRY_COOLDOWN: Duration = Duration::from_mins(1);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct WindowCacheKey {
+    hwnd: isize,
+    process_identity: ProcessIdentity,
+}
+
+enum CachedWindowIcon {
+    Owned(TaggedIcon),
+    Executable(String),
+    PackagedApp(String),
+    Absent,
+}
+
+struct CachedWindowEntry {
+    icon: CachedWindowIcon,
+    last_seen: u64,
+    retry_after: Option<Instant>,
+}
+
+struct CachedSharedIcon {
+    icon: Option<TaggedIcon>,
+    last_seen: u64,
+}
+
+struct CachedWindowAppId {
+    app_id: String,
+    last_seen: u64,
+}
+
+struct TransientIcon {
+    tagged: TaggedIcon,
+    last_seen: u64,
+}
+
+struct TaggedIcon {
+    id: u64,
+    icon: OwnedIcon,
+}
+
+impl TaggedIcon {
+    fn handle(&self) -> isize {
+        self.icon.0.0 as isize
+    }
+}
+
+enum WindowIconQuery {
+    Found(OwnedIcon),
+    TimedOutFallback(OwnedIcon),
+    Transient(OwnedIcon),
+    Absent,
+    TimedOut,
+    BudgetSkipped,
+}
+
+/// Owns task icons for the active task list and caches live window icons across openings.
 pub struct TaskIcons {
     started: Instant,
     message_budget: IconQueryBudget,
     identity: Rc<()>,
-    window_icons: Vec<OwnedIcon>,
-    icons: HashMap<String, Option<OwnedIcon>>,
-    app_icons: HashMap<String, Option<OwnedIcon>>,
-    window_app_ids: HashMap<isize, String>,
+    next_icon_id: u64,
+    prune_generation: u64,
+    snapshot_generation: u64,
+    invalidated: bool,
+    handle_ids: HashMap<isize, u64>,
+    live_ids: HashSet<u64>,
+    #[cfg(test)]
+    window_icons: Vec<TaggedIcon>,
+    transient_icons: Vec<TransientIcon>,
+    window_cache: HashMap<WindowCacheKey, CachedWindowEntry>,
+    icons: HashMap<String, CachedSharedIcon>,
+    app_icons: HashMap<String, CachedSharedIcon>,
+    window_app_ids: HashMap<WindowCacheKey, CachedWindowAppId>,
 }
 
 impl Default for TaskIcons {
@@ -39,66 +108,415 @@ impl TaskIcons {
             started,
             message_budget: IconQueryBudget::default(),
             identity: Rc::default(),
+            next_icon_id: 1,
+            prune_generation: 0,
+            snapshot_generation: 0,
+            invalidated: false,
+            handle_ids: HashMap::new(),
+            live_ids: HashSet::new(),
+            #[cfg(test)]
             window_icons: Vec::new(),
+            transient_icons: Vec::new(),
+            window_cache: HashMap::new(),
             icons: HashMap::new(),
             app_icons: HashMap::new(),
             window_app_ids: HashMap::new(),
         }
     }
 
-    /// Keeping a weak identity prevents an expired snapshot's address from being reused by a cache.
+    pub(crate) fn invalidate(&mut self) {
+        self.invalidated = true;
+    }
+
+    pub(crate) fn begin_snapshot(&mut self, started: Instant) {
+        self.started = started;
+        self.message_budget = IconQueryBudget::default();
+        if self.invalidated {
+            self.clear_all();
+            self.invalidated = false;
+        }
+        self.snapshot_generation = self.snapshot_generation.wrapping_add(1);
+        if self.snapshot_generation == 0 {
+            self.clear_all();
+            self.snapshot_generation = 1;
+        }
+    }
+
+    fn clear_all(&mut self) {
+        let had_icons = !self.handle_ids.is_empty();
+        self.window_cache.clear();
+        self.transient_icons.clear();
+        self.icons.clear();
+        self.app_icons.clear();
+        self.window_app_ids.clear();
+        self.handle_ids.clear();
+        self.live_ids.clear();
+        if had_icons {
+            self.prune_generation = self.prune_generation.wrapping_add(1);
+        }
+    }
+
+    pub(crate) fn finish_snapshot(&mut self) {
+        let current = self.snapshot_generation;
+        let over_window_cap = self.window_cache.len() > MAX_CACHED_WINDOW_ICONS;
+        let mut removed_any = false;
+        self.window_cache.retain(|key, entry| {
+            let keep = entry.last_seen == current
+                || (!over_window_cap && is_live_window(HWND(key.hwnd as *mut c_void)));
+            if !keep && let CachedWindowIcon::Owned(tagged) = &entry.icon {
+                self.handle_ids.remove(&tagged.handle());
+                self.live_ids.remove(&tagged.id);
+                removed_any = true;
+            }
+            keep
+        });
+        self.transient_icons.retain(|entry| {
+            let keep = entry.last_seen == current;
+            if !keep {
+                self.handle_ids.remove(&entry.tagged.handle());
+                self.live_ids.remove(&entry.tagged.id);
+                removed_any = true;
+            }
+            keep
+        });
+        let over_app_id_cap = self.window_app_ids.len() > MAX_CACHED_WINDOW_ICONS;
+        self.window_app_ids.retain(|key, entry| {
+            entry.last_seen == current
+                || (!over_app_id_cap && is_live_window(HWND(key.hwnd as *mut c_void)))
+        });
+        self.icons.retain(|_, entry| entry.icon.is_some());
+        self.app_icons.retain(|_, entry| entry.icon.is_some());
+        if self.icons.len() > MAX_CACHED_FILE_ICONS {
+            let referenced: HashSet<&str> = self
+                .window_cache
+                .values()
+                .filter_map(|entry| match &entry.icon {
+                    CachedWindowIcon::Executable(path) => Some(path.as_str()),
+                    _ => None,
+                })
+                .collect();
+            self.icons.retain(|key, entry| {
+                let keep = entry.last_seen == current || referenced.contains(key.as_str());
+                if !keep && let Some(tagged) = &entry.icon {
+                    self.handle_ids.remove(&tagged.handle());
+                    self.live_ids.remove(&tagged.id);
+                    removed_any = true;
+                }
+                keep
+            });
+        }
+        if self.app_icons.len() > MAX_CACHED_FILE_ICONS {
+            let referenced: HashSet<&str> = self
+                .window_cache
+                .values()
+                .filter_map(|entry| match &entry.icon {
+                    CachedWindowIcon::PackagedApp(app_id) => Some(app_id.as_str()),
+                    _ => None,
+                })
+                .collect();
+            self.app_icons.retain(|key, entry| {
+                let keep = entry.last_seen == current || referenced.contains(key.as_str());
+                if !keep && let Some(tagged) = &entry.icon {
+                    self.handle_ids.remove(&tagged.handle());
+                    self.live_ids.remove(&tagged.id);
+                    removed_any = true;
+                }
+                keep
+            });
+        }
+        if removed_any {
+            self.prune_generation = self.prune_generation.wrapping_add(1);
+        }
+    }
+
+    /// Weak owner identity used by the renderer to detect when `TaskIcons` has been replaced.
     pub(crate) fn identity(&self) -> Weak<()> {
         Rc::downgrade(&self.identity)
     }
 
-    pub fn resolve(&mut self, hwnd: HWND, executable: &str) -> isize {
-        if let Some(icon) = window_icon(hwnd, &mut self.message_budget, self.started) {
-            let handle = icon.0.0 as isize;
-            self.window_icons.push(icon);
+    pub(crate) const fn prune_generation(&self) -> u64 {
+        self.prune_generation
+    }
+
+    pub(crate) const fn snapshot_generation(&self) -> u64 {
+        self.snapshot_generation
+    }
+
+    pub(crate) fn icon_id(&self, handle: isize) -> Option<u64> {
+        self.handle_ids.get(&handle).copied()
+    }
+
+    pub(crate) fn contains_icon_id(&self, id: u64) -> bool {
+        self.live_ids.contains(&id)
+    }
+
+    fn tag_icon(&mut self, icon: OwnedIcon) -> TaggedIcon {
+        let id = self.next_icon_id;
+        self.next_icon_id = self.next_icon_id.wrapping_add(1).max(1);
+        let tagged = TaggedIcon { id, icon };
+        self.handle_ids.insert(tagged.handle(), id);
+        self.live_ids.insert(id);
+        tagged
+    }
+
+    pub(crate) fn cached_window_icon(
+        &mut self,
+        hwnd: HWND,
+        process_identity: ProcessIdentity,
+    ) -> Option<isize> {
+        let key = WindowCacheKey {
+            hwnd: hwnd.0 as isize,
+            process_identity,
+        };
+        let entry = self.window_cache.get_mut(&key)?;
+        if entry
+            .retry_after
+            .is_some_and(|retry_after| self.started >= retry_after)
+        {
+            return None;
+        }
+        entry.last_seen = self.snapshot_generation;
+        match &entry.icon {
+            CachedWindowIcon::Owned(tagged) => Some(tagged.handle()),
+            CachedWindowIcon::Executable(path) => {
+                let shared = self.icons.get_mut(path)?;
+                shared.last_seen = self.snapshot_generation;
+                shared.icon.as_ref().map(TaggedIcon::handle)
+            }
+            CachedWindowIcon::PackagedApp(app_id) => {
+                let shared = self.app_icons.get_mut(app_id)?;
+                shared.last_seen = self.snapshot_generation;
+                shared.icon.as_ref().map(TaggedIcon::handle)
+            }
+            CachedWindowIcon::Absent => Some(0),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resolve_for_window(
+        &mut self,
+        hwnd: HWND,
+        process_identity: ProcessIdentity,
+        executable: &str,
+    ) -> isize {
+        if let Some(handle) = self.cached_window_icon(hwnd, process_identity) {
             return handle;
         }
-        if !self.icons.contains_key(executable) && can_query_snapshot(self.started.elapsed()) {
-            self.icons
-                .insert(executable.to_owned(), extract_icon(executable));
+        self.resolve_uncached_for_window(hwnd, process_identity, executable, true)
+    }
+
+    pub(crate) fn resolve_uncached_for_window(
+        &mut self,
+        hwnd: HWND,
+        process_identity: ProcessIdentity,
+        executable: &str,
+        allow_fallback_cache: bool,
+    ) -> isize {
+        let key = WindowCacheKey {
+            hwnd: hwnd.0 as isize,
+            process_identity,
+        };
+        let query = window_icon_query(hwnd, &mut self.message_budget, self.started);
+        self.finish_window_icon_resolution(key, hwnd, executable, allow_fallback_cache, query)
+    }
+
+    fn insert_window_cache(
+        &mut self,
+        key: WindowCacheKey,
+        icon: CachedWindowIcon,
+        retry_after: Option<Instant>,
+    ) {
+        if let Some(previous) = self.window_cache.insert(
+            key,
+            CachedWindowEntry {
+                icon,
+                last_seen: self.snapshot_generation,
+                retry_after,
+            },
+        ) && let CachedWindowIcon::Owned(tagged) = previous.icon
+        {
+            self.handle_ids.remove(&tagged.handle());
+            self.live_ids.remove(&tagged.id);
+            self.prune_generation = self.prune_generation.wrapping_add(1);
         }
-        let extracted = self
-            .icons
-            .get(executable)
-            .and_then(Option::as_ref)
-            .map_or(0, |icon| icon.0.0 as isize);
+    }
+
+    fn finish_window_icon_resolution(
+        &mut self,
+        key: WindowCacheKey,
+        hwnd: HWND,
+        executable: &str,
+        allow_fallback_cache: bool,
+        query: WindowIconQuery,
+    ) -> isize {
+        match query {
+            WindowIconQuery::Found(icon) => {
+                let tagged = self.tag_icon(icon);
+                let handle = tagged.handle();
+                self.insert_window_cache(key, CachedWindowIcon::Owned(tagged), None);
+                return handle;
+            }
+            WindowIconQuery::TimedOutFallback(icon) => {
+                let tagged = self.tag_icon(icon);
+                let handle = tagged.handle();
+                if let Some(retry_after) = self.started.checked_add(TIMED_OUT_RETRY_COOLDOWN) {
+                    self.insert_window_cache(
+                        key,
+                        CachedWindowIcon::Owned(tagged),
+                        Some(retry_after),
+                    );
+                } else {
+                    self.transient_icons.push(TransientIcon {
+                        tagged,
+                        last_seen: self.snapshot_generation,
+                    });
+                }
+                return handle;
+            }
+            WindowIconQuery::Transient(icon) => {
+                let tagged = self.tag_icon(icon);
+                let handle = tagged.handle();
+                self.transient_icons.push(TransientIcon {
+                    tagged,
+                    last_seen: self.snapshot_generation,
+                });
+                return handle;
+            }
+            WindowIconQuery::Absent
+            | WindowIconQuery::TimedOut
+            | WindowIconQuery::BudgetSkipped => {}
+        }
+        let cache_policy = match query {
+            WindowIconQuery::Absent if allow_fallback_cache => Some(None),
+            WindowIconQuery::TimedOut if allow_fallback_cache => {
+                self.started.checked_add(TIMED_OUT_RETRY_COOLDOWN).map(Some)
+            }
+            _ => None,
+        };
+        let extracted = self.resolve_executable_icon(executable);
+        if extracted != 0 {
+            if let Some(retry_after) = cache_policy {
+                self.insert_window_cache(
+                    key,
+                    CachedWindowIcon::Executable(executable.to_owned()),
+                    retry_after,
+                );
+            }
+            return extracted;
+        }
+        let (app_id, packaged) = self.resolve_packaged_icon(key, hwnd);
+        if packaged != 0 {
+            if let Some(retry_after) = cache_policy
+                && let Some(app_id) = app_id
+            {
+                self.insert_window_cache(key, CachedWindowIcon::PackagedApp(app_id), retry_after);
+            }
+            return packaged;
+        }
+        if let Some(Some(retry_after)) = cache_policy {
+            self.insert_window_cache(key, CachedWindowIcon::Absent, Some(retry_after));
+        }
+        0
+    }
+
+    #[cfg(test)]
+    pub fn resolve(&mut self, hwnd: HWND, executable: &str) -> isize {
+        if let Some(icon) = window_icon(hwnd, &mut self.message_budget, self.started) {
+            let tagged = self.tag_icon(icon);
+            let handle = tagged.handle();
+            self.window_icons.push(tagged);
+            return handle;
+        }
+        let extracted = self.resolve_executable_icon(executable);
         if extracted != 0 {
             return extracted;
         }
-        let window_key = hwnd.0 as isize;
-        let app_id = if let Some(app_id) = self.window_app_ids.get(&window_key) {
-            app_id.clone()
+        let key = WindowCacheKey {
+            hwnd: hwnd.0 as isize,
+            process_identity: ProcessIdentity::default(),
+        };
+        self.resolve_packaged_icon(key, hwnd).1
+    }
+
+    fn resolve_executable_icon(&mut self, executable: &str) -> isize {
+        if !self.icons.contains_key(executable) && can_query_snapshot(self.started.elapsed()) {
+            let extracted = extract_icon(executable).map(|icon| self.tag_icon(icon));
+            self.icons.insert(
+                executable.to_owned(),
+                CachedSharedIcon {
+                    icon: extracted,
+                    last_seen: self.snapshot_generation,
+                },
+            );
+        }
+        if let Some(entry) = self.icons.get_mut(executable) {
+            entry.last_seen = self.snapshot_generation;
+            entry.icon.as_ref().map_or(0, TaggedIcon::handle)
+        } else {
+            0
+        }
+    }
+
+    fn resolve_packaged_icon(
+        &mut self,
+        key: WindowCacheKey,
+        hwnd: HWND,
+    ) -> (Option<String>, isize) {
+        let app_id = if let Some(cached) = self.window_app_ids.get_mut(&key) {
+            cached.last_seen = self.snapshot_generation;
+            cached.app_id.clone()
         } else {
             if !can_query_snapshot(self.started.elapsed()) {
-                return 0;
+                return (None, 0);
             }
             let Ok(app_id) = window_app_id(hwnd) else {
-                return 0;
+                return (None, 0);
             };
             if app_id.is_empty() {
-                return 0;
+                return (None, 0);
             }
-            self.window_app_ids.insert(window_key, app_id.clone());
+            self.window_app_ids.insert(
+                key,
+                CachedWindowAppId {
+                    app_id: app_id.clone(),
+                    last_seen: self.snapshot_generation,
+                },
+            );
             app_id
         };
-        if !self.app_icons.contains_key(&app_id) && !can_query_snapshot(self.started.elapsed()) {
-            return 0;
-        }
-        self.app_icons
-            .entry(app_id.clone())
-            .or_insert_with(|| match shell_app_icon(&app_id) {
-                Ok(icon) => icon,
+        if !self.app_icons.contains_key(&app_id) {
+            if !can_query_snapshot(self.started.elapsed()) {
+                return (Some(app_id), 0);
+            }
+            let loaded = match shell_app_icon(&app_id) {
+                Ok(icon) => icon.map(|icon| self.tag_icon(icon)),
                 Err(error) => {
                     eprintln!("Could not load a packaged task icon: {error}");
                     None
                 }
-            })
-            .as_ref()
-            .map_or(0, |icon| icon.0.0 as isize)
+            };
+            self.app_icons.insert(
+                app_id.clone(),
+                CachedSharedIcon {
+                    icon: loaded,
+                    last_seen: self.snapshot_generation,
+                },
+            );
+        }
+        let handle = if let Some(entry) = self.app_icons.get_mut(&app_id) {
+            entry.last_seen = self.snapshot_generation;
+            entry.icon.as_ref().map_or(0, TaggedIcon::handle)
+        } else {
+            0
+        };
+        (Some(app_id), handle)
+    }
+}
+
+fn is_live_window(hwnd: HWND) -> bool {
+    unsafe {
+        // SAFETY: IsWindow safely validates a borrowed HWND scalar without dereferencing it.
+        IsWindow(Some(hwnd)).as_bool()
     }
 }
 
@@ -198,12 +616,32 @@ fn shell_app_icon(app_id: &str) -> Result<Option<OwnedIcon>> {
     Ok(owned)
 }
 
+#[cfg(test)]
 fn window_icon(hwnd: HWND, budget: &mut IconQueryBudget, started: Instant) -> Option<OwnedIcon> {
+    match window_icon_query(hwnd, budget, started) {
+        WindowIconQuery::Found(icon)
+        | WindowIconQuery::TimedOutFallback(icon)
+        | WindowIconQuery::Transient(icon) => Some(icon),
+        WindowIconQuery::Absent | WindowIconQuery::TimedOut | WindowIconQuery::BudgetSkipped => {
+            None
+        }
+    }
+}
+
+fn window_icon_query(
+    hwnd: HWND,
+    budget: &mut IconQueryBudget,
+    started: Instant,
+) -> WindowIconQuery {
+    let mut timed_out = false;
+    let mut budget_skipped = false;
     for size in [ICON_BIG, ICON_SMALL2, ICON_SMALL] {
         if !can_query_snapshot(started.elapsed()) {
+            budget_skipped = true;
             break;
         }
         let Some(timeout_ms) = budget.next_timeout_ms() else {
+            budget_skipped = true;
             break;
         };
         let mut icon = 0_usize;
@@ -222,10 +660,11 @@ fn window_icon(hwnd: HWND, budget: &mut IconQueryBudget, started: Instant) -> Op
         };
         budget.record_elapsed(sent_at.elapsed());
         if sent.0 == 0 {
+            timed_out = true;
             break;
         }
         if let Some(copy) = OwnedIcon::copy_borrowed(icon) {
-            return Some(copy);
+            return WindowIconQuery::Found(copy);
         }
     }
     for class_index in [GCLP_HICON, GCLP_HICONSM] {
@@ -234,10 +673,22 @@ fn window_icon(hwnd: HWND, budget: &mut IconQueryBudget, started: Instant) -> Op
             GetClassLongPtrW(hwnd, class_index)
         };
         if let Some(copy) = OwnedIcon::copy_borrowed(icon) {
-            return Some(copy);
+            return if timed_out {
+                WindowIconQuery::TimedOutFallback(copy)
+            } else if budget_skipped {
+                WindowIconQuery::Transient(copy)
+            } else {
+                WindowIconQuery::Found(copy)
+            };
         }
     }
-    None
+    if timed_out {
+        WindowIconQuery::TimedOut
+    } else if budget_skipped {
+        WindowIconQuery::BudgetSkipped
+    } else {
+        WindowIconQuery::Absent
+    }
 }
 
 #[cfg(test)]
@@ -357,7 +808,14 @@ mod tests {
         let cached = OwnedIcon(unsafe { CopyIcon(LoadIconW(None, IDI_APPLICATION)?) }?);
         let expected = cached.0.0 as isize;
         let mut icons = TaskIcons::default();
-        icons.app_icons.insert(app_id.to_owned(), Some(cached));
+        let cached = icons.tag_icon(cached);
+        icons.app_icons.insert(
+            app_id.to_owned(),
+            CachedSharedIcon {
+                icon: Some(cached),
+                last_seen: icons.snapshot_generation,
+            },
+        );
         assert_eq!(icons.resolve(window.0, ""), expected);
         let Some(expired) =
             Instant::now().checked_sub(alttabio::task_query_budget::SNAPSHOT_TIME_LIMIT)
@@ -562,7 +1020,7 @@ mod tests {
         let missing =
             std::env::temp_dir().join(format!("alttabio-missing-{}.exe", std::process::id()));
         assert_eq!(icons.resolve(window.0, &missing.to_string_lossy()), 0);
-        assert!(icons.icons.values().all(Option::is_none));
+        assert!(icons.icons.values().all(|entry| entry.icon.is_none()));
         Ok(())
     }
 
@@ -646,6 +1104,367 @@ mod tests {
             std::path::PathBuf::from(windows_dir).join("ImmersiveControlPanel/SystemSettings.exe");
         let mut icons = TaskIcons::default();
         assert_ne!(icons.resolve(window.0, &executable.to_string_lossy()), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn persistent_window_cache_reuses_icon_without_requerying_and_prunes_closed_window()
+    -> Result<()> {
+        let window = TestWindow::new()?;
+        let hwnd = window.0;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `window` and `stock` stays live for its lifetime.
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        let identity = ProcessIdentity::new(std::process::id(), 12_345);
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        let first = icons.resolve_for_window(hwnd, identity, "");
+        icons.finish_snapshot();
+        assert_ne!(first, 0);
+        let Some(first_id) = icons.icon_id(first) else {
+            panic!("cached icon must have a managed id");
+        };
+        assert!(icons.contains_icon_id(first_id));
+
+        icons.begin_snapshot(Instant::now());
+        icons
+            .message_budget
+            .record_elapsed(std::time::Duration::MAX);
+        let second = icons.resolve_for_window(hwnd, identity, "");
+        icons.finish_snapshot();
+        assert_eq!(second, first);
+        assert_eq!(icons.icon_id(second), Some(first_id));
+        let generation_before_close = icons.prune_generation();
+
+        drop(window);
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        assert!(icons.prune_generation() > generation_before_close);
+        assert!(!icons.contains_icon_id(first_id));
+        assert_eq!(icons.icon_id(first), None);
+        // SAFETY: no icon allocation occurred after pruning; CopyIcon validates the released handle.
+        assert!(unsafe { CopyIcon(HICON(first as *mut _)) }.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn budget_skipped_window_retries_on_next_snapshot_instead_of_pinning_fallback() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `window` and `stock` stays live for its lifetime.
+            SendMessageW(
+                window.0,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        let executable = std::env::current_exe().map_err(|error| {
+            Error::new(
+                windows::core::HRESULT(0x8000_4005_u32.cast_signed()),
+                error.to_string(),
+            )
+        })?;
+        let identity = ProcessIdentity::new(std::process::id(), 54_321);
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        icons
+            .message_budget
+            .record_elapsed(std::time::Duration::MAX);
+        let fallback = icons.resolve_for_window(window.0, identity, &executable.to_string_lossy());
+        icons.finish_snapshot();
+        assert_ne!(fallback, 0);
+        assert!(icons.window_cache.is_empty());
+
+        icons.begin_snapshot(Instant::now());
+        let resolved = icons.resolve_for_window(window.0, identity, &executable.to_string_lossy());
+        icons.finish_snapshot();
+        assert_ne!(resolved, 0);
+        assert_ne!(resolved, fallback);
+        assert_eq!(icons.window_cache.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn budget_skipped_fallback_survives_file_icon_cache_pruning_above_cap() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `window` and `stock` stays live for its lifetime.
+            SendMessageW(
+                window.0,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        let executable = std::env::current_exe().map_err(|error| {
+            Error::new(
+                windows::core::HRESULT(0x8000_4005_u32.cast_signed()),
+                error.to_string(),
+            )
+        })?;
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        for index in 0..=MAX_CACHED_FILE_ICONS {
+            let copy = OwnedIcon(unsafe {
+                // SAFETY: `stock` is a live shared icon; CopyIcon returns an owned handle.
+                CopyIcon(stock)?
+            });
+            let tagged = icons.tag_icon(copy);
+            icons.icons.insert(
+                format!("stale-{index}.exe"),
+                CachedSharedIcon {
+                    icon: Some(tagged),
+                    last_seen: icons.snapshot_generation,
+                },
+            );
+        }
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(Instant::now());
+        icons
+            .message_budget
+            .record_elapsed(std::time::Duration::MAX);
+        let identity = ProcessIdentity::new(std::process::id(), 77_777);
+        let fallback = icons.resolve_for_window(window.0, identity, &executable.to_string_lossy());
+        icons.finish_snapshot();
+
+        assert_ne!(fallback, 0);
+        assert!(icons.window_cache.is_empty());
+        assert_eq!(icons.icons.len(), 1);
+        assert!(icons.icon_id(fallback).is_some());
+        // SAFETY: the fallback handle must remain owned and valid after finish_snapshot pruning.
+        drop(OwnedIcon(unsafe { CopyIcon(HICON(fallback as *mut _)) }?));
+        Ok(())
+    }
+
+    #[test]
+    fn budget_limited_fallbacks_are_not_pinned_and_transient_icons_prune() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        let executable = std::env::current_exe().map_err(|error| {
+            Error::new(
+                windows::core::HRESULT(0x8000_4005_u32.cast_signed()),
+                error.to_string(),
+            )
+        })?;
+        let exe_str = executable.to_string_lossy();
+        let key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: ProcessIdentity::new(std::process::id(), 88_888),
+        };
+        let mut icons = TaskIcons::default();
+
+        icons.begin_snapshot(Instant::now());
+        let budget_skipped_fallback = icons.finish_window_icon_resolution(
+            key,
+            window.0,
+            &exe_str,
+            true,
+            WindowIconQuery::BudgetSkipped,
+        );
+        let uwp_budget_fallback = icons.finish_window_icon_resolution(
+            key,
+            window.0,
+            &exe_str,
+            false,
+            WindowIconQuery::Absent,
+        );
+        let transient_copy = OwnedIcon(unsafe {
+            // SAFETY: `stock` is a live shared icon; CopyIcon returns an owned handle.
+            CopyIcon(stock)?
+        });
+        let transient = icons.finish_window_icon_resolution(
+            key,
+            window.0,
+            &exe_str,
+            true,
+            WindowIconQuery::Transient(transient_copy),
+        );
+        icons.finish_snapshot();
+
+        assert_ne!(budget_skipped_fallback, 0);
+        assert_eq!(uwp_budget_fallback, budget_skipped_fallback);
+        assert_ne!(transient, 0);
+        assert!(icons.window_cache.is_empty());
+        assert!(icons.icon_id(transient).is_some());
+        // SAFETY: transient icon must stay live for the active snapshot.
+        drop(OwnedIcon(unsafe { CopyIcon(HICON(transient as *mut _)) }?));
+
+        let generation_before = icons.prune_generation();
+        icons.begin_snapshot(Instant::now());
+        icons.finish_snapshot();
+        assert!(icons.prune_generation() > generation_before);
+        assert_eq!(icons.icon_id(transient), None);
+        // SAFETY: no icon allocation occurred after pruning; CopyIcon validates the released handle.
+        assert!(unsafe { CopyIcon(HICON(transient as *mut _)) }.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn timed_out_fallbacks_cache_for_cooldown_then_retry_and_upgrade() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        let executable = std::env::current_exe().map_err(|error| {
+            Error::new(
+                windows::core::HRESULT(0x8000_4005_u32.cast_signed()),
+                error.to_string(),
+            )
+        })?;
+        let exe_str = executable.to_string_lossy();
+        let identity = ProcessIdentity::new(std::process::id(), 88_889);
+        let key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: identity,
+        };
+        let mut icons = TaskIcons::default();
+        let start = Instant::now();
+
+        icons.begin_snapshot(start);
+        let fallback_copy = OwnedIcon(unsafe {
+            // SAFETY: `stock` is a live shared icon; CopyIcon returns an owned handle.
+            CopyIcon(stock)?
+        });
+        let class_fallback = icons.finish_window_icon_resolution(
+            key,
+            window.0,
+            &exe_str,
+            true,
+            WindowIconQuery::TimedOutFallback(fallback_copy),
+        );
+        icons.finish_snapshot();
+        assert_ne!(class_fallback, 0);
+        let class_id = icons.icon_id(class_fallback);
+        assert!(class_id.is_some());
+        let prune_before = icons.prune_generation();
+
+        icons.begin_snapshot(start + Duration::from_secs(1));
+        assert_eq!(
+            icons.cached_window_icon(window.0, identity),
+            Some(class_fallback)
+        );
+        icons.finish_snapshot();
+        assert_eq!(icons.prune_generation(), prune_before);
+        assert_eq!(icons.icon_id(class_fallback), class_id);
+
+        icons.begin_snapshot(start + TIMED_OUT_RETRY_COOLDOWN);
+        assert_eq!(icons.cached_window_icon(window.0, identity), None);
+        let upgraded_copy = OwnedIcon(unsafe {
+            // SAFETY: `stock` is a live shared icon; CopyIcon returns an owned handle.
+            CopyIcon(stock)?
+        });
+        let upgraded = icons.finish_window_icon_resolution(
+            key,
+            window.0,
+            &exe_str,
+            true,
+            WindowIconQuery::Found(upgraded_copy),
+        );
+        icons.finish_snapshot();
+        assert_ne!(upgraded, 0);
+        assert_ne!(upgraded, class_fallback);
+        assert!(icons.prune_generation() > prune_before);
+        assert_eq!(icons.icon_id(class_fallback), None);
+
+        icons.begin_snapshot(start + TIMED_OUT_RETRY_COOLDOWN + TIMED_OUT_RETRY_COOLDOWN);
+        assert_eq!(icons.cached_window_icon(window.0, identity), Some(upgraded));
+        icons.finish_snapshot();
+
+        let exe_identity = ProcessIdentity::new(std::process::id(), 88_890);
+        let exe_key = WindowCacheKey {
+            hwnd: window.0.0 as isize,
+            process_identity: exe_identity,
+        };
+        icons.begin_snapshot(start);
+        let exe_fallback = icons.finish_window_icon_resolution(
+            exe_key,
+            window.0,
+            &exe_str,
+            true,
+            WindowIconQuery::TimedOut,
+        );
+        icons.finish_snapshot();
+        assert_ne!(exe_fallback, 0);
+
+        icons.begin_snapshot(start + Duration::from_secs(1));
+        assert_eq!(
+            icons.cached_window_icon(window.0, exe_identity),
+            Some(exe_fallback)
+        );
+        icons.finish_snapshot();
+
+        icons.begin_snapshot(start + TIMED_OUT_RETRY_COOLDOWN);
+        assert_eq!(icons.cached_window_icon(window.0, exe_identity), None);
+        icons.finish_snapshot();
+        Ok(())
+    }
+
+    #[test]
+    fn invalidate_defers_clearing_until_next_snapshot_and_prunes_negative_entries() -> Result<()> {
+        let window = TestWindow::new()?;
+        let stock = unsafe {
+            // SAFETY: IDI_APPLICATION is a shared stock icon valid for the process lifetime.
+            LoadIconW(None, IDI_APPLICATION)?
+        };
+        unsafe {
+            // SAFETY: this thread owns `window` and `stock` stays live for its lifetime.
+            SendMessageW(
+                window.0,
+                WM_SETICON,
+                Some(WPARAM(ICON_BIG as usize)),
+                Some(LPARAM(stock.0 as isize)),
+            );
+        }
+        let identity = ProcessIdentity::new(std::process::id(), 99_999);
+        let mut icons = TaskIcons::default();
+        icons.begin_snapshot(Instant::now());
+        let first = icons.resolve_for_window(window.0, identity, "");
+        let missing =
+            std::env::temp_dir().join(format!("alttabio-negative-{}.exe", std::process::id()));
+        assert_eq!(icons.resolve_executable_icon(&missing.to_string_lossy()), 0);
+        assert_eq!(icons.icons.len(), 1);
+        icons.finish_snapshot();
+        assert!(
+            icons.icons.is_empty(),
+            "negative file-icon entries must clear after a snapshot so transient failures retry"
+        );
+
+        let generation_before = icons.prune_generation();
+        icons.invalidate();
+        assert_eq!(icons.prune_generation(), generation_before);
+        assert!(icons.icon_id(first).is_some());
+        // SAFETY: invalidation must not release icons held by a currently visible overlay.
+        drop(OwnedIcon(unsafe { CopyIcon(HICON(first as *mut _)) }?));
+
+        icons.begin_snapshot(Instant::now());
+        assert!(icons.prune_generation() > generation_before);
+        assert_eq!(icons.icon_id(first), None);
+        // SAFETY: no icon allocation occurred after clearing; CopyIcon validates the released handle.
+        assert!(unsafe { CopyIcon(HICON(first as *mut _)) }.is_err());
         Ok(())
     }
 }

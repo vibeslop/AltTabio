@@ -7,8 +7,8 @@ use alttabio::overlay_window::{
 use alttabio::theme::ResolvedTheme;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_TRANSITIONS_FORCEDISABLED,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::core::Result;
 
@@ -19,6 +19,7 @@ impl App {
         if changed {
             self.resolved_theme = resolved_theme;
             self.renderer.set_theme(resolved_theme);
+            self.task_icons.invalidate();
             if let Some(tray) = self.tray.as_mut() {
                 tray.set_theme(resolved_theme);
             }
@@ -71,6 +72,7 @@ fn apply_window_appearance_with(
     theme: ResolvedTheme,
     mut set_attribute: impl FnMut(DWMWINDOWATTRIBUTE, u32) -> Result<()>,
 ) -> Result<()> {
+    ignore_unsupported_attribute(set_attribute(DWMWA_TRANSITIONS_FORCEDISABLED, 1))?;
     if supports_window_frame_attributes(windows_build) {
         ignore_unsupported_attribute(set_attribute(
             DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -121,7 +123,13 @@ mod tests {
                 Ok(())
             });
         assert_eq!(result, Ok(()));
-        assert_eq!(calls, vec![(DWMWA_USE_IMMERSIVE_DARK_MODE, 1)]);
+        assert_eq!(
+            calls,
+            vec![
+                (DWMWA_TRANSITIONS_FORCEDISABLED, 1),
+                (DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
+            ]
+        );
     }
 
     #[test]
@@ -133,7 +141,13 @@ mod tests {
                 Ok(())
             });
         assert_eq!(result, Ok(()));
-        assert_eq!(calls, vec![(DWMWINDOWATTRIBUTE(19), 1)]);
+        assert_eq!(
+            calls,
+            vec![
+                (DWMWA_TRANSITIONS_FORCEDISABLED, 1),
+                (DWMWINDOWATTRIBUTE(19), 1),
+            ]
+        );
     }
 
     #[test]
@@ -152,6 +166,7 @@ mod tests {
         assert_eq!(
             calls,
             vec![
+                (DWMWA_TRANSITIONS_FORCEDISABLED, 1),
                 (
                     DWMWA_WINDOW_CORNER_PREFERENCE,
                     DWMWCP_ROUND.0.cast_unsigned()
@@ -168,7 +183,8 @@ mod tests {
         let result =
             apply_window_appearance_with(None, true, ResolvedTheme::Dark, |attr, value| {
                 calls.push((attr, value));
-                if attr == DWMWA_WINDOW_CORNER_PREFERENCE
+                if attr == DWMWA_TRANSITIONS_FORCEDISABLED
+                    || attr == DWMWA_WINDOW_CORNER_PREFERENCE
                     || attr == DWMWA_USE_IMMERSIVE_DARK_MODE
                     || attr == DWMWA_BORDER_COLOR
                 {
@@ -181,6 +197,7 @@ mod tests {
         assert_eq!(
             calls,
             vec![
+                (DWMWA_TRANSITIONS_FORCEDISABLED, 1),
                 (
                     DWMWA_WINDOW_CORNER_PREFERENCE,
                     DWMWCP_ROUND.0.cast_unsigned()

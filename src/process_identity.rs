@@ -2,7 +2,7 @@
 
 /// Commands that act on a process check the start time as well as the ID, so one aimed at an
 /// exited process cannot reach a later process that reused its ID.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct ProcessIdentity {
     pub id: u32,
     pub started_at: u64,

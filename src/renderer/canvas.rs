@@ -1,4 +1,5 @@
 use super::{PreviewFrame, RenderOptions, RenderResources, TextFormats};
+use crate::task_icon::TaskIcons;
 use alttabio::close_button::CloseButtonVisualState;
 use alttabio::filter_feedback::list_height;
 use alttabio::overlay_layout::{
@@ -29,6 +30,7 @@ impl Canvas<'_> {
     pub(super) fn draw_switcher(
         &self,
         switcher: &Switcher,
+        task_icons: &TaskIcons,
         preview_frame: Option<PreviewFrame>,
         utf16: &mut Vec<u16>,
         icons: &mut super::IconBitmaps,
@@ -86,7 +88,14 @@ impl Canvas<'_> {
             visible_range,
             switcher.visible_task_count(),
         ));
-        let icon_failure = icons.draw(target, switcher, self.options, layout, list_height);
+        let icon_failure = icons.draw(
+            target,
+            switcher,
+            task_icons,
+            self.options,
+            layout,
+            list_height,
+        );
         let presented = unsafe {
             // SAFETY: the target is valid on this UI thread, and this ends the BeginDraw above on
             // it; nothing between them returns early, so every BeginDraw gets its EndDraw.

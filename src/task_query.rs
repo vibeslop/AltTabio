@@ -1,4 +1,4 @@
-use crate::process_info::ProcessInfo;
+use crate::process_info::{ProcessInfo, ProcessInfoCache};
 use crate::settings_dialog;
 use crate::task_icon::TaskIcons;
 use alttabio::settings::Settings;
@@ -22,13 +22,29 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Error, Result};
 
+#[cfg(test)]
 pub struct EnumeratedTasks {
     pub tasks: Vec<SwitchTask>,
-    pub icons: TaskIcons,
+    _icons: TaskIcons,
 }
 
+#[cfg(test)]
 pub fn enumerate_switchable_windows(settings: &Settings) -> Result<EnumeratedTasks> {
-    let mut budget = SnapshotQuery::new();
+    let mut icons = TaskIcons::default();
+    let mut processes = ProcessInfoCache::default();
+    let tasks = enumerate_switchable_windows_with_cache(settings, &mut icons, &mut processes)?;
+    Ok(EnumeratedTasks {
+        tasks,
+        _icons: icons,
+    })
+}
+
+pub fn enumerate_switchable_windows_with_cache(
+    settings: &Settings,
+    icons: &mut TaskIcons,
+    processes: &mut ProcessInfoCache,
+) -> Result<Vec<SwitchTask>> {
+    let budget = SnapshotQuery::new();
     let current_monitor = if settings.monitor.use_current_monitor_filter {
         Some(crate::win32::monitor_near_cursor()?)
     } else {
@@ -44,26 +60,44 @@ pub fn enumerate_switchable_windows(settings: &Settings) -> Result<EnumeratedTas
         )
     };
     collection.finish(enumerated)?;
-    let mut result = EnumeratedTasks {
-        tasks: Vec::new(),
-        icons: TaskIcons::new(budget.started),
+    let shell = unsafe {
+        // SAFETY: GetShellWindow has no preconditions and returns a borrowed HWND.
+        GetShellWindow()
     };
+    let current_process_id = std::process::id();
+    icons.begin_snapshot(budget.started);
+    processes.begin_snapshot();
+    let mut snapshot = SnapshotContext {
+        shell,
+        current_process_id,
+        current_monitor,
+        icons,
+        processes,
+        title_buffer: Vec::new(),
+        budget,
+    };
+    let mut tasks = Vec::with_capacity(32);
     for hwnd in collection.handles {
-        if result.tasks.len() == MAX_TASKS || !budget.can_query() {
+        if tasks.len() == MAX_TASKS || !snapshot.budget.can_query() {
             break;
         }
-        if let Some(task) = create_switch_task(
-            hwnd,
-            std::process::id(),
-            current_monitor,
-            result.tasks.len(),
-            &mut result.icons,
-            &mut budget,
-        ) {
-            result.tasks.push(task);
+        if let Some(task) = create_switch_task(hwnd, tasks.len(), &mut snapshot) {
+            tasks.push(task);
         }
     }
-    Ok(result)
+    snapshot.icons.finish_snapshot();
+    snapshot.processes.prune_unused();
+    Ok(tasks)
+}
+
+struct SnapshotContext<'a> {
+    shell: HWND,
+    current_process_id: u32,
+    current_monitor: Option<HMONITOR>,
+    icons: &'a mut TaskIcons,
+    processes: &'a mut ProcessInfoCache,
+    title_buffer: Vec<u16>,
+    budget: SnapshotQuery,
 }
 
 struct SnapshotQuery {
@@ -140,72 +174,100 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
 fn create_switch_task(
     hwnd: HWND,
-    current_process_id: u32,
-    current_monitor: Option<HMONITOR>,
     index: usize,
-    icons: &mut TaskIcons,
-    budget: &mut SnapshotQuery,
+    snapshot: &mut SnapshotContext<'_>,
 ) -> Option<SwitchTask> {
     let is_visible = unsafe {
         // SAFETY: HWND is borrowed from EnumWindows; a vanished window is not visible.
         IsWindowVisible(hwnd).as_bool()
     };
-    if !is_visible {
+    if !is_visible || hwnd == snapshot.shell {
         return None;
     }
-    let title = window_title(hwnd);
+    let extended_style = unsafe {
+        // SAFETY: HWND is supplied by EnumWindows and GWL_EXSTYLE requests a scalar style value.
+        GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    };
+    let is_tool_window =
+        (extended_style & isize::try_from(WS_EX_TOOLWINDOW.0).unwrap_or_default()) != 0;
+    if is_tool_window {
+        return None;
+    }
+    let is_app_window =
+        (extended_style & isize::try_from(WS_EX_APPWINDOW.0).unwrap_or_default()) != 0;
+    let has_owner = unsafe {
+        // SAFETY: HWND is supplied by EnumWindows; a missing owner is represented as an error/null.
+        GetWindow(hwnd, GW_OWNER).is_ok()
+    };
+    if has_owner && !is_app_window {
+        return None;
+    }
+    let matches_monitor_filter = snapshot.current_monitor.is_none_or(|current_monitor| {
+        (unsafe {
+            // SAFETY: HWND is supplied by EnumWindows and nearest-monitor fallback is requested.
+            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+        }) == current_monitor
+    });
+    if !matches_monitor_filter {
+        return None;
+    }
+    let title = window_title(hwnd, &mut snapshot.title_buffer);
+    if title.trim().is_empty() {
+        return None;
+    }
     let class_name = window_class_name(hwnd);
     let mut process_id = 0;
     unsafe {
         // SAFETY: `process_id` is writable and HWND is supplied by EnumWindows.
         GetWindowThreadProcessId(hwnd, Some(&raw mut process_id));
     }
-    let extended_style = unsafe {
-        // SAFETY: HWND is supplied by EnumWindows and GWL_EXSTYLE requests a scalar style value.
-        GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
-    };
-    let shell = unsafe {
-        // SAFETY: GetShellWindow has no preconditions and returns a borrowed HWND.
-        GetShellWindow()
-    };
-    let has_owner = unsafe {
-        // SAFETY: HWND is supplied by EnumWindows; a missing owner is represented as an error/null.
-        GetWindow(hwnd, GW_OWNER).is_ok()
-    };
-    let matches_monitor_filter = current_monitor.is_none_or(|current_monitor| {
-        (unsafe {
-            // SAFETY: HWND is supplied by EnumWindows and nearest-monitor fallback is requested.
-            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
-        }) == current_monitor
-    });
+    let is_current_process =
+        excludes_current_process_window(process_id, snapshot.current_process_id, &class_name);
+    if is_current_process {
+        return None;
+    }
     let eligibility = WindowEligibility {
         title: &title,
         class_name: &class_name,
         is_visible,
-        is_current_process: excludes_current_process_window(
-            process_id,
-            current_process_id,
-            &class_name,
-        ) || hwnd == shell,
+        is_current_process,
         cloaking: window_cloaking(hwnd),
-        is_tool_window: (extended_style & isize::try_from(WS_EX_TOOLWINDOW.0).unwrap_or_default())
-            != 0,
+        is_tool_window,
         has_owner,
-        is_app_window: (extended_style & isize::try_from(WS_EX_APPWINDOW.0).unwrap_or_default())
-            != 0,
+        is_app_window,
         matches_monitor_filter,
     };
     if !is_switchable_window(&eligibility) {
         return None;
     }
-    if !budget.can_query() {
+    if !snapshot.budget.can_query() {
         return None;
     }
 
-    let process =
-        ProcessInfo::query(process_id).unwrap_or_else(|_| ProcessInfo::unavailable(process_id));
-    let icon_executable = hosted_app_executable(hwnd, &class_name, budget)
-        .unwrap_or_else(|| process.executable.clone());
+    let process = snapshot.processes.query(process_id);
+    let icon_handle =
+        if let Some(cached) = snapshot.icons.cached_window_icon(hwnd, process.identity) {
+            cached
+        } else {
+            let (icon_executable, allow_fallback_cache) = match hosted_app_executable(
+                hwnd,
+                &class_name,
+                &mut snapshot.budget,
+                Some(snapshot.processes),
+            ) {
+                HostedAppLookup::Resolved(executable) => (executable, true),
+                HostedAppLookup::NotHosted | HostedAppLookup::Missing => {
+                    (process.executable.clone(), true)
+                }
+                HostedAppLookup::BudgetExhausted => (process.executable.clone(), false),
+            };
+            snapshot.icons.resolve_uncached_for_window(
+                hwnd,
+                process.identity,
+                &icon_executable.to_string_lossy(),
+                allow_fallback_cache,
+            )
+        };
     Some(
         SwitchTask::new(
             index + 1,
@@ -214,7 +276,7 @@ fn create_switch_task(
             process.executable_stem(),
         )
         .with_process_identity(process.identity)
-        .with_icon_handle(icons.resolve(hwnd, &icon_executable.to_string_lossy())),
+        .with_icon_handle(icon_handle),
     )
 }
 
@@ -226,16 +288,25 @@ fn excludes_current_process_window(
     process_id == current_process_id && class_name != settings_dialog::WINDOW_CLASS_NAME
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum HostedAppLookup {
+    NotHosted,
+    Resolved(PathBuf),
+    Missing,
+    BudgetExhausted,
+}
+
 fn hosted_app_executable(
     hwnd: HWND,
     class_name: &str,
     budget: &mut SnapshotQuery,
-) -> Option<PathBuf> {
-    if class_name != "ApplicationFrameWindow"
-        || budget.remaining_children == 0
-        || !budget.can_query()
-    {
-        return None;
+    mut processes: Option<&mut ProcessInfoCache>,
+) -> HostedAppLookup {
+    if class_name != "ApplicationFrameWindow" {
+        return HostedAppLookup::NotHosted;
+    }
+    if budget.remaining_children == 0 || !budget.can_query() {
+        return HostedAppLookup::BudgetExhausted;
     }
     let mut children = WindowCollection::new(budget.remaining_children.min(MAX_CHILDREN_PER_FRAME));
     unsafe {
@@ -250,11 +321,12 @@ fn hosted_app_executable(
     budget.remaining_children -= children.handles.len();
     if let Err(error) = children.check() {
         eprintln!("Could not collect hosted app windows: {error}");
-        return None;
+        return HostedAppLookup::Missing;
     }
+    let truncated_children = children.is_full();
     for child in children.handles {
         if !budget.can_query() {
-            break;
+            return HostedAppLookup::BudgetExhausted;
         }
         if window_class_name(child) != "Windows.UI.Core.CoreWindow" {
             continue;
@@ -264,14 +336,26 @@ fn hosted_app_executable(
             // SAFETY: child is borrowed; process_id is writable for this synchronous query.
             GetWindowThreadProcessId(child, Some(&raw mut process_id));
         }
-        if let Ok(process) = ProcessInfo::query(process_id) {
-            return Some(process.executable);
+        let executable = if let Some(cache) = processes.as_deref_mut() {
+            let info = cache.query(process_id);
+            (!info.executable.as_os_str().is_empty()).then_some(info.executable)
+        } else {
+            ProcessInfo::query(process_id)
+                .ok()
+                .map(|process| process.executable)
+        };
+        if let Some(executable) = executable {
+            return HostedAppLookup::Resolved(executable);
         }
     }
-    None
+    if truncated_children {
+        HostedAppLookup::BudgetExhausted
+    } else {
+        HostedAppLookup::Missing
+    }
 }
 
-fn window_title(hwnd: HWND) -> String {
+fn window_title(hwnd: HWND, buffer: &mut Vec<u16>) -> String {
     let length = unsafe {
         // SAFETY: HWND is supplied by EnumWindows.
         GetWindowTextLengthW(hwnd)
@@ -280,12 +364,12 @@ fn window_title(hwnd: HWND) -> String {
         return String::new();
     }
     let capacity = title_buffer_capacity(length);
-    let mut buffer = vec![0_u16; capacity];
+    buffer.resize(capacity, 0);
     let written = unsafe {
         // SAFETY: `buffer` is writable and HWND is supplied by EnumWindows.
-        GetWindowTextW(hwnd, &mut buffer)
+        GetWindowTextW(hwnd, buffer)
     };
-    utf16_prefix(&buffer, written)
+    utf16_prefix(buffer, written)
 }
 
 pub fn window_class_name(hwnd: HWND) -> String {
@@ -458,8 +542,8 @@ mod tests {
                 None,
             )?
         });
-        let query = |class| hosted_app_executable(parent.0, class, &mut SnapshotQuery::new());
-        assert!(query("ApplicationFrameWindow").is_none());
+        let query = |class| hosted_app_executable(parent.0, class, &mut SnapshotQuery::new(), None);
+        assert_eq!(query("ApplicationFrameWindow"), HostedAppLookup::Missing);
         // SAFETY: parent is live; the child class is registered above and remains live until drop.
         let _child = TestWindow(unsafe {
             CreateWindowExW(
@@ -479,12 +563,16 @@ mod tests {
         });
         let executable = ProcessInfo::query(std::process::id())?.executable;
         assert!(!executable.as_os_str().is_empty());
-        assert_eq!(query("ApplicationFrameWindow"), Some(executable));
-        assert!(query("OtherWindowClass").is_none());
+        assert_eq!(
+            query("ApplicationFrameWindow"),
+            HostedAppLookup::Resolved(executable)
+        );
+        assert_eq!(query("OtherWindowClass"), HostedAppLookup::NotHosted);
         let mut exhausted = SnapshotQuery::new();
         exhausted.remaining_children = 0;
-        assert!(
-            hosted_app_executable(parent.0, "ApplicationFrameWindow", &mut exhausted).is_none()
+        assert_eq!(
+            hosted_app_executable(parent.0, "ApplicationFrameWindow", &mut exhausted, None),
+            HostedAppLookup::BudgetExhausted
         );
         Ok(())
     }
