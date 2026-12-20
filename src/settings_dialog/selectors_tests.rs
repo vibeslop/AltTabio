@@ -203,3 +203,65 @@ fn native_selectors_render_every_choice_and_keep_labels_at_each_dpi() -> Result<
     dialog.destroy()?;
     Ok(())
 }
+
+#[test]
+fn app_icon_previews_blend_smoothly_and_symmetrically_on_dark_surface() -> Result<()> {
+    let instance = win32::module_instance()?;
+    let surface = ThemePalette::new(true).control_surface;
+    let background = surface.0.to_le_bytes();
+    for dpi in [96, 144, 192] {
+        let previews = Previews::load(instance, dpi)?;
+        let size = scale(20, dpi);
+        let image = RenderTarget::new(size, size)?;
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: size,
+            bottom: size,
+        };
+        for index in 0..IconColor::ALL.len() {
+            fill_color(image.dc, rect, surface)?;
+            previews.icons[index].paint(image.dc, 0, 0)?;
+            let pixels = image.pixels()?;
+            let pixel = |x: i32, y: i32| {
+                let offset = usize::try_from((y * size + x) * 4).unwrap_or_default();
+                [pixels[offset], pixels[offset + 1], pixels[offset + 2]]
+            };
+            for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
+                assert_eq!(
+                    pixel(x, y),
+                    [background[2], background[1], background[0]],
+                    "icon {index} leaked into transparent corner ({x}, {y}) at {dpi} DPI"
+                );
+            }
+            for y in [0, 1, size - 2, size - 1] {
+                for x in 0..size / 2 {
+                    let left = pixel(x, y);
+                    let right = pixel(size - 1 - x, y);
+                    let asymmetry = (0..3)
+                        .map(|channel| left[channel].abs_diff(right[channel]))
+                        .max()
+                        .unwrap_or_default();
+                    assert!(
+                        asymmetry <= 4,
+                        "icon {index} row {y} has nearest-neighbor edge asymmetry {asymmetry} at {dpi} DPI"
+                    );
+                }
+            }
+            let bottom_edge_max = (0..size)
+                .flat_map(|x| pixel(x, size - 2))
+                .max()
+                .unwrap_or_default();
+            assert!(
+                bottom_edge_max <= background[0].saturating_add(16),
+                "icon {index} has a harsh dark-background rim ({bottom_edge_max}) at {dpi} DPI"
+            );
+            assert_ne!(
+                pixel(size / 2, size / 2),
+                [background[2], background[1], background[0]],
+                "icon {index} did not paint its keycap at {dpi} DPI"
+            );
+        }
+    }
+    Ok(())
+}

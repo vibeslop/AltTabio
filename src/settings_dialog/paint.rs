@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BM_GETSTATE, DI_NORMAL, DrawIconEx, GetClientRect, GetWindowRect, SendMessageW, WM_QUERYUISTATE,
+    BM_GETSTATE, GetClientRect, GetWindowRect, SendMessageW, WM_QUERYUISTATE,
 };
 use windows::core::{Error, Result};
 const BUTTON_STATE_PUSHED: usize = 0x0004;
@@ -252,20 +252,7 @@ fn paint_identity(
     fonts: &super::DialogFonts,
 ) -> Result<()> {
     if let Some(previews) = state.previews.as_ref() {
-        // SAFETY: the snapshot retains the owned icon, and the borrowed DC stays live.
-        unsafe {
-            DrawIconEx(
-                dc,
-                0,
-                0,
-                previews.logo(state.selected_icon()),
-                scale(42, state.dpi),
-                scale(42, state.dpi),
-                0,
-                None,
-                DI_NORMAL,
-            )?;
-        }
+        previews.paint_logo(dc, 0, 0, state.selected_icon())?;
     }
     let mut rect = client;
     rect.left += scale(55, state.dpi);
@@ -430,20 +417,12 @@ fn paint_repository_link(hwnd: HWND, dc: HDC, client: RECT, state: &PaintState) 
         .as_ref()
         .ok_or_else(|| Error::from_hresult(E_FAIL))?;
     let size = scale(18, state.dpi);
-    // SAFETY: the snapshot retains the owned, size-matched icon through this synchronous paint.
-    unsafe {
-        DrawIconEx(
-            dc,
-            scale(4, state.dpi),
-            (client.bottom - size) / 2,
-            previews.github(state.palette.dark),
-            size,
-            size,
-            0,
-            None,
-            DI_NORMAL,
-        )?;
-    }
+    previews.paint_github(
+        dc,
+        scale(4, state.dpi),
+        (client.bottom - size) / 2,
+        state.palette.dark,
+    )?;
     let mut label = client;
     label.left += scale(30, state.dpi);
     // SAFETY: GetFocus only queries the current UI thread's focus.
