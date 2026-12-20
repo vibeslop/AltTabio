@@ -21,7 +21,7 @@ env:
 jobs:
   portable:
     name: Portable tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +33,8 @@ jobs:
   windows:
     name: ${{ matrix.project }} ${{ matrix.check }}
     runs-on: windows-latest
+    env:
+      RUSTUP_HOME: ${{ github.workspace }}/.rustup
     strategy:
       fail-fast: false
       matrix:
@@ -51,14 +53,35 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Restore pinned Rust toolchain
+        id: rust
+        uses: actions/cache/restore@v6
+        with:
+          path: .rustup/toolchains
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # All five jobs use the same toolchain. Upload it only once.
+      - name: Save pinned Rust toolchain
+        if: matrix.project == 'signing' && matrix.check == 'lint' && steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
-          key: ${{ matrix.project }}-${{ matrix.check }}
-          workspaces: ${{ matrix.directory }}
-          cache-bin: false
+          path: .rustup/toolchains
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+
+      - name: Cache Cargo dependencies
+        id: cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ${{ matrix.directory }}/target
+          key: >-
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ matrix.project }}-${{ matrix.check }}-${{
+            hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.*', 'tools/windows-update-signing/Cargo.*') }}
 
       - if: matrix.check == 'lint'
         run: cargo fmt -- --check
@@ -87,6 +110,14 @@ jobs:
           $artifact = Get-Item -LiteralPath target\release\AltTabio.exe
           if ($artifact.Length -le 0) { throw 'Rust release artifact is empty.' }
 
+      - name: Exclude local code from the dependency cache
+        if: steps.cargo.outputs.cache-hit != 'true'
+        run: |
+          $options = @('-p', 'alttabio')
+          if ('${{ matrix.project }}' -eq 'signing') { $options += @('-p', 'windows-update-signing') }
+          if ('${{ matrix.check }}' -eq 'release') { $options += '--release' }
+          cargo clean --locked --quiet @options
+
   scripts:
     name: Windows release and install scripts
     runs-on: windows-latest
@@ -111,11 +142,12 @@ jobs:
   verify:
     needs: [portable, windows, scripts]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Require every job to pass
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$RESULTS"
+          jq -r 'to_entries[] | select(.value.result != "success") |
+            "::error::\(.key) checks ended with \(.value.result)"' <<< "$RESULTS"
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
