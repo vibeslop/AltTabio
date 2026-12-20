@@ -5,7 +5,9 @@ use alttabio::dialog_layout::Rect;
 use alttabio::overlay_window::overlay_bounds;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromRect};
-use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
+};
 use windows::core::Result;
 
 impl App {
@@ -44,20 +46,30 @@ impl App {
 
     pub(super) fn handle_display_changed(&mut self) {
         self.recreate_preview();
-        if !self.is_visible() {
-            return;
-        }
-        if let Err(error) = position_on_cursor_monitor(self.hwnd) {
-            eprintln!("Could not reposition the overlay after the display changed: {error}");
+        match position_on_cursor_monitor(self.hwnd) {
+            Ok(_) => {}
+            Err(error) => {
+                eprintln!("Could not reposition the overlay after the display changed: {error}");
+            }
         }
         self.sync_content_size();
-        self.request_redraw();
+        if let Err(error) = self.renderer.prepare(self.hwnd) {
+            eprintln!("Could not prepare the overlay renderer after the display changed: {error}");
+        }
+        if self.is_visible() {
+            self.request_redraw();
+        }
     }
 
     fn refresh_display_content(&mut self) {
         self.recreate_preview();
         self.sync_content_size();
-        self.request_redraw();
+        if let Err(error) = self.renderer.prepare(self.hwnd) {
+            eprintln!("Could not prepare the overlay renderer after the DPI change: {error}");
+        }
+        if self.is_visible() {
+            self.request_redraw();
+        }
     }
 
     pub(super) fn recreate_preview(&mut self) {
@@ -99,8 +111,16 @@ impl App {
     }
 }
 
-pub(super) fn position_on_cursor_monitor(hwnd: HWND) -> Result<()> {
+pub(super) fn position_on_cursor_monitor(hwnd: HWND) -> Result<bool> {
     let bounds = native_rect(overlay_bounds(work_area_near_cursor()?));
+    let mut current = RECT::default();
+    let unchanged = unsafe {
+        // SAFETY: HWND is live and `current` is writable for this synchronous read.
+        GetWindowRect(hwnd, &raw mut current).is_ok()
+    } && current == bounds;
+    if unchanged {
+        return Ok(false);
+    }
     unsafe {
         // SAFETY: HWND is live; the calculated dimensions are within the selected work area.
         SetWindowPos(
@@ -113,7 +133,7 @@ pub(super) fn position_on_cursor_monitor(hwnd: HWND) -> Result<()> {
             SWP_NOACTIVATE | SWP_NOZORDER,
         )?;
     }
-    Ok(())
+    Ok(true)
 }
 
 fn monitor_work_area_from_rect(rectangle: RECT) -> Result<Rect> {

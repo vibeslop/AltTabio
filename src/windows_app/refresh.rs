@@ -1,7 +1,7 @@
 use super::App;
 use super::commands::execute as execute_window_command;
 use crate::app_messages::{CLOSE_REFRESH_TIMER_ID, LISTED_REFRESH_RETRY_TIMER_ID};
-use crate::task_query::{EnumeratedTasks, enumerate_switchable_windows};
+use crate::task_query::enumerate_switchable_windows_with_cache;
 use crate::win_events::{self, LISTED_REFRESH_RETRY_DELAY_MS};
 use alttabio::switcher::WindowCommandRequest;
 use alttabio::task_refresh::{
@@ -165,11 +165,14 @@ impl App {
             self.stop_task_refresh();
             return;
         }
-        let timer = match enumerate_switchable_windows(&self.settings) {
-            Ok(EnumeratedTasks { tasks, icons }) => {
+        let timer = match enumerate_switchable_windows_with_cache(
+            &self.settings,
+            &mut self.task_icons,
+            &mut self.process_cache,
+        ) {
+            Ok(tasks) => {
                 let timer = self.task_refresh.complete_enumeration(Ok(&tasks));
                 self.session.refresh_tasks(tasks);
-                self.task_icons = icons;
                 timer
             }
             Err(error) => {

@@ -64,10 +64,11 @@ pub(super) fn foreground_passthrough_policy(
     } else {
         ProcessInfo::query(process_id).unwrap_or_else(|_| ProcessInfo::unavailable(process_id))
     };
-    PassthroughPolicy::from_foreground(
-        is_remote_desktop_client(&class_name, process.executable_stem()),
-        is_maximized_or_fullscreen(hwnd, bounds_failures),
-    )
+    let is_rdp_client = is_remote_desktop_client(&class_name, process.executable_stem());
+    if !is_rdp_client {
+        return PassthroughPolicy::Local;
+    }
+    PassthroughPolicy::from_foreground(true, is_maximized_or_fullscreen(hwnd, bounds_failures))
 }
 
 fn is_maximized_or_fullscreen(hwnd: HWND, bounds_failures: &mut FailureRun) -> bool {

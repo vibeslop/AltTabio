@@ -1,15 +1,21 @@
 use alttabio::process_identity::ProcessIdentity;
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER, FILETIME, HANDLE};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
 use windows::core::{PWSTR, Result};
 
+const FAST_PATH_BUFFER_LEN: usize = 1_024;
+const EXTENDED_PATH_BUFFER_LEN: usize = 32_768;
+const MAX_CACHED_PROCESSES: usize = 256;
+
 /// A process image path and the identity of the process that supplied it.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProcessInfo {
     pub executable: PathBuf,
     pub identity: ProcessIdentity,
@@ -43,9 +49,108 @@ impl ProcessInfo {
     }
 }
 
+/// Bounded process metadata cache reused across task snapshots and verified by process start time.
+#[derive(Default)]
+pub struct ProcessInfoCache {
+    generation: u64,
+    entries: HashMap<u32, CachedProcess>,
+}
+
+struct CachedProcess {
+    info: ProcessInfo,
+    generation: u64,
+}
+
+impl ProcessInfoCache {
+    pub fn begin_snapshot(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            self.entries.clear();
+            self.generation = 1;
+        }
+    }
+
+    pub fn query(&mut self, process_id: u32) -> ProcessInfo {
+        if let Some(entry) = self.entries.get(&process_id)
+            && entry.generation == self.generation
+        {
+            return entry.info.clone();
+        }
+        let info = self.query_native(process_id);
+        if self.entries.len() >= MAX_CACHED_PROCESSES && !self.entries.contains_key(&process_id) {
+            self.prune_unused();
+        }
+        if self.entries.len() < MAX_CACHED_PROCESSES || self.entries.contains_key(&process_id) {
+            self.entries.insert(
+                process_id,
+                CachedProcess {
+                    info: info.clone(),
+                    generation: self.generation,
+                },
+            );
+        }
+        info
+    }
+
+    pub fn prune_unused(&mut self) {
+        let current = self.generation;
+        self.entries.retain(|_, entry| entry.generation == current);
+    }
+
+    fn query_native(&self, process_id: u32) -> ProcessInfo {
+        let Ok(handle) = (unsafe {
+            // SAFETY: the process id is a scalar, and this guard owns the returned query-only handle.
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
+        }) else {
+            return ProcessInfo::unavailable(process_id);
+        };
+        let process = OwnedProcess(handle);
+        let Ok(started_at) = process_started_at(process.0) else {
+            return ProcessInfo::unavailable(process_id);
+        };
+        let identity = ProcessIdentity::new(process_id, started_at);
+        if started_at != 0
+            && let Some(cached) = self.entries.get(&process_id)
+            && cached.info.identity == identity
+            && !cached.info.executable.as_os_str().is_empty()
+        {
+            return cached.info.clone();
+        }
+        match executable_path(process.0) {
+            Ok(executable) => ProcessInfo {
+                executable,
+                identity,
+            },
+            Err(_) => ProcessInfo::unavailable(process_id),
+        }
+    }
+}
+
 pub fn executable_path(process: HANDLE) -> Result<PathBuf> {
-    let mut buffer = vec![0_u16; 32_768];
-    let mut length = 32_768;
+    let mut stack_buffer = [0_u16; FAST_PATH_BUFFER_LEN];
+    let mut length = u32::try_from(FAST_PATH_BUFFER_LEN).unwrap_or(u32::MAX);
+    // SAFETY: the caller borrows a live queryable process; both outputs are writable for the call.
+    let result = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(stack_buffer.as_mut_ptr()),
+            &raw mut length,
+        )
+    };
+    match result {
+        Ok(()) => {
+            let length = usize::try_from(length)
+                .unwrap_or_default()
+                .min(stack_buffer.len());
+            return Ok(PathBuf::from(OsString::from_wide(&stack_buffer[..length])));
+        }
+        Err(error) if error.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
+        Err(error) => return Err(error),
+    }
+
+    let mut buffer = vec![0_u16; EXTENDED_PATH_BUFFER_LEN];
+    let mut length = u32::try_from(EXTENDED_PATH_BUFFER_LEN).unwrap_or(u32::MAX);
     // SAFETY: the caller borrows a live queryable process; both outputs are writable for the call.
     unsafe {
         QueryFullProcessImageNameW(
@@ -123,5 +228,26 @@ mod tests {
         assert_eq!(first.executable, second.executable);
         assert!(!first.executable_stem().is_empty());
         Ok(())
+    }
+
+    #[test]
+    fn process_info_cache_reuses_live_process_across_snapshots_and_prunes_unused() {
+        let pid = std::process::id();
+        let mut cache = ProcessInfoCache::default();
+        cache.begin_snapshot();
+        let first = cache.query(pid);
+        let same_snapshot = cache.query(pid);
+        assert_eq!(first, same_snapshot);
+        assert!(!first.executable_stem().is_empty());
+
+        cache.begin_snapshot();
+        let second_snapshot = cache.query(pid);
+        assert_eq!(first, second_snapshot);
+        cache.prune_unused();
+        assert_eq!(cache.entries.len(), 1);
+
+        cache.begin_snapshot();
+        cache.prune_unused();
+        assert!(cache.entries.is_empty());
     }
 }

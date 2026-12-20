@@ -21,6 +21,7 @@ use crate::filter_popup::FilterPopup;
 use crate::hook::HookThread;
 use crate::native_theme::resolve_current_theme;
 use crate::preview::DwmPreview;
+use crate::process_info::ProcessInfoCache;
 use crate::renderer::Renderer;
 use crate::settings_io::SettingsStore;
 use crate::single_instance::SingleInstance;
@@ -189,6 +190,7 @@ struct App {
     pending_shell: Option<PendingShellDismissal>,
     session: SwitcherSession,
     task_icons: TaskIcons,
+    process_cache: ProcessInfoCache,
     renderer: Renderer,
     filter_popup: Option<FilterPopup>,
     filter_popup_failures: FailureRun,
@@ -245,6 +247,7 @@ impl App {
             pending_shell: None,
             session,
             task_icons: TaskIcons::default(),
+            process_cache: ProcessInfoCache::default(),
             renderer: Renderer::new(resolved_theme)?,
             filter_popup: None,
             filter_popup_failures: FailureRun::default(),
@@ -275,8 +278,11 @@ impl App {
     fn initialize(&mut self, hwnd: HWND, install_hooks: bool) -> std::result::Result<(), String> {
         self.hwnd = hwnd;
         self.recreate_preview();
-        if let Err(error) = display::position_on_cursor_monitor(hwnd) {
-            eprintln!("Could not position the hidden overlay: {error}");
+        match display::position_on_cursor_monitor(hwnd) {
+            Ok(_) => {}
+            Err(error) => {
+                eprintln!("Could not position the hidden overlay: {error}");
+            }
         }
         if let Err(error) = self.renderer.prepare(hwnd) {
             eprintln!("Could not prepare the overlay renderer: {error}");

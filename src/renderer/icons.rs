@@ -32,11 +32,18 @@ impl fmt::Display for IconPassFailure {
     }
 }
 
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum BitmapKey {
+    Managed(u64),
+    Unmanaged(isize),
+}
+
 /// Device-dependent copies are bounded by the current owned-icon snapshot and render target.
 pub(super) struct IconBitmaps {
     factory: IWICImagingFactory,
     owner: Weak<()>,
-    bitmaps: HashMap<isize, Result<ID2D1Bitmap>>,
+    prune_generation: u64,
+    bitmaps: HashMap<BitmapKey, Result<ID2D1Bitmap>>,
 }
 
 impl IconBitmaps {
@@ -47,6 +54,7 @@ impl IconBitmaps {
         Ok(Self {
             factory,
             owner: Weak::new(),
+            prune_generation: 0,
             bitmaps: HashMap::new(),
         })
     }
@@ -60,6 +68,13 @@ impl IconBitmaps {
         if !self.owner.ptr_eq(&owner) {
             self.clear();
             self.owner = owner;
+            self.prune_generation = icons.prune_generation();
+        } else if self.prune_generation != icons.prune_generation() {
+            self.bitmaps.retain(|key, _| match key {
+                BitmapKey::Managed(id) => icons.contains_icon_id(*id),
+                BitmapKey::Unmanaged(_) => false,
+            });
+            self.prune_generation = icons.prune_generation();
         }
     }
 
@@ -67,6 +82,7 @@ impl IconBitmaps {
         &mut self,
         target: &ID2D1HwndRenderTarget,
         switcher: &Switcher,
+        task_icons: &TaskIcons,
         options: RenderOptions,
         layout: OverlayLayout,
         height: f32,
@@ -78,7 +94,10 @@ impl IconBitmaps {
             if task.icon_handle == 0 {
                 continue;
             }
-            let bitmap = self.bitmaps.entry(task.icon_handle).or_insert_with(|| {
+            let key = task_icons
+                .icon_id(task.icon_handle)
+                .map_or(BitmapKey::Unmanaged(task.icon_handle), BitmapKey::Managed);
+            let bitmap = self.bitmaps.entry(key).or_insert_with(|| {
                 load_bitmap(&self.factory, target, HICON(task.icon_handle as *mut _))
             });
             match bitmap {
