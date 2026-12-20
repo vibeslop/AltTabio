@@ -1,5 +1,5 @@
 use super::App;
-use super::activation::{request_foreground, resolve_activation_target};
+use super::activation::{acquire_foreground_window, resolve_activation_target};
 use super::display::position_on_cursor_monitor;
 use crate::preview::DwmPreview;
 use crate::renderer::RenderOptions;
@@ -70,15 +70,11 @@ impl App {
     }
 
     pub(super) fn focus_overlay(&mut self) {
+        if !acquire_foreground_window(self.hwnd) {
+            eprintln!("Could not bring the overlay to the foreground");
+        }
         // SAFETY: the HWND is live and owned by this UI thread.
         unsafe {
-            if !request_foreground(self.hwnd) {
-                match crate::hook::send_activation_alt() {
-                    Ok(()) if request_foreground(self.hwnd) => {}
-                    Ok(()) => eprintln!("Could not bring the overlay to the foreground"),
-                    Err(error) => eprintln!("Could not retry overlay activation: {error}"),
-                }
-            }
             if let Err(error) = SetFocus(Some(self.hwnd)) {
                 eprintln!("Could not focus the overlay: {error}");
             }
