@@ -94,14 +94,20 @@ impl App {
             eprintln!("Could not bring the overlay to the foreground");
         }
         // SAFETY: the HWND is live and owned by this UI thread.
-        unsafe {
+        let foreground = unsafe {
             if let Err(error) = SetFocus(Some(self.hwnd)) {
                 eprintln!("Could not focus the overlay: {error}");
             }
-            let _lost = self
-                .overlay_focus
-                .observe(GetForegroundWindow() == self.hwnd);
-        }
+            GetForegroundWindow()
+        };
+        self.finish_opening(foreground);
+    }
+
+    /// Activation can lose the immediate Direct2D frame while leaving the DWM thumbnail
+    /// visible. Queue one normal paint after focus settles, including after Start or Search.
+    fn finish_opening(&mut self, foreground: HWND) {
+        let _lost = self.overlay_focus.observe(foreground == self.hwnd);
+        self.invalidate_overlay();
     }
 
     pub(super) fn hide_overlay(&mut self) {
@@ -348,6 +354,49 @@ mod tests {
             unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0) }
                 .unwrap_or_else(|error| panic!("could not destroy ownership fixture: {error}"));
         }
+    }
+
+    #[test]
+    fn opening_repaints_once_after_focus_without_more_input() -> windows::core::Result<()> {
+        use crate::settings_io::SettingsStore;
+        use crate::win32::ComApartment;
+        use windows::Win32::Graphics::Gdi::GetUpdateRect;
+        use windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
+
+        let _apartment = ComApartment::initialize()?;
+        let window = FixtureWindow::new(None, false);
+        let path = std::env::temp_dir().join(format!("alttabio-paint-{}.ini", std::process::id()));
+        let (store, settings) = SettingsStore::load_from(path)
+            .unwrap_or_else(|error| panic!("could not load test settings: {error}"));
+        let mut app = App::new(false, false, settings, store)?;
+        app.hwnd = window.0;
+        app.session
+            .open([SwitchTask::new(1, 10, "Alpha", "editor")], None);
+        unsafe {
+            // SAFETY: the fixture owns this off-screen popup and never takes foreground focus.
+            SetWindowPos(
+                window.0,
+                None,
+                -32000,
+                -32000,
+                640,
+                240,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )?;
+        }
+        let paint_pending = || unsafe {
+            // SAFETY: the owned window stays live and this query does not change its update region.
+            GetUpdateRect(window.0, None, false).as_bool()
+        };
+        for foreground in [HWND::default(), window.0] {
+            app.draw_and_validate();
+            assert!(!paint_pending());
+            app.finish_opening(foreground);
+            assert!(paint_pending(), "focus must leave a recovery paint pending");
+            app.paint();
+            assert!(!paint_pending(), "the recovery paint must not repeat");
+        }
+        Ok(())
     }
 
     #[test]
