@@ -85,9 +85,9 @@ impl DeferredSwitch {
         self.actions.drain(..count).collect()
     }
 
+    /// Start and Search can briefly restore the previous app after disappearing.
+    /// Confirm the handoff before focusing the preview or activating a selection.
     #[must_use]
-    /// Start and Search can restore the previous foreground app just after they disappear.
-    /// Confirm the handoff on the next poll only when the preview has no queued input to replay.
     pub fn poll(&mut self, shell_has_focus: bool, elapsed: Duration) -> DeferredSwitchPoll {
         if self.cancelled || elapsed >= TIMEOUT {
             self.actions.clear();
@@ -95,7 +95,7 @@ impl DeferredSwitch {
             return DeferredSwitchPoll::Cancel;
         }
         if !shell_has_focus {
-            if self.actions.is_empty() && !self.saw_shell_release {
+            if !self.saw_shell_release {
                 self.saw_shell_release = true;
                 return DeferredSwitchPoll::Wait;
             }
@@ -115,6 +115,18 @@ impl DeferredSwitch {
 mod tests {
     use super::*;
     use crate::switcher::{SwitchTask, SwitcherEffect, SwitcherSession, SwitcherSessionSettings};
+
+    fn release_shell_focus(deferred: &mut DeferredSwitch) -> Vec<InputAction> {
+        assert_eq!(
+            deferred.poll(false, Duration::from_millis(16)),
+            DeferredSwitchPoll::Wait
+        );
+        let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::from_millis(32))
+        else {
+            panic!("queued input must resume after the shell releases focus");
+        };
+        actions
+    }
 
     #[test]
     fn open_preview_waits_for_two_consecutive_polls_without_shell_focus() {
@@ -162,11 +174,11 @@ mod tests {
         );
         assert!(deferred.take_preview_actions().is_empty());
         assert_eq!(
-            deferred.poll(false, Duration::ZERO),
-            DeferredSwitchPoll::Ready(vec![
+            release_shell_focus(&mut deferred),
+            [
                 InputAction::MouseWheelReleased,
                 InputAction::OverlayWheel(-120, (0, 0))
-            ])
+            ]
         );
     }
 
@@ -209,10 +221,7 @@ mod tests {
         assert!(deferred.push(InputAction::AltReleased));
         assert!(deferred.take_preview_actions().is_empty());
         assert!(session.is_visible());
-        let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::from_millis(20))
-        else {
-            panic!("activation must resume when shell focus is released");
-        };
+        let actions = release_shell_focus(&mut deferred);
         assert_eq!(actions, [InputAction::AltReleased]);
         assert_eq!(
             session.handle_input(actions[0]),
@@ -227,10 +236,14 @@ mod tests {
         assert!(deferred.push(InputAction::Switch(-1)));
         assert_eq!(deferred.take_preview_actions(), [InputAction::Switch(1)]);
         assert!(deferred.take_preview_actions().is_empty());
+        assert_eq!(
+            deferred.poll(false, Duration::from_millis(16)),
+            DeferredSwitchPoll::Wait
+        );
         assert!(!deferred.push(InputAction::DismissOverlay));
         assert!(deferred.take_preview_actions().is_empty());
         assert_eq!(
-            deferred.poll(false, Duration::ZERO),
+            deferred.poll(false, Duration::from_millis(32)),
             DeferredSwitchPoll::Cancel
         );
     }
@@ -245,10 +258,7 @@ mod tests {
             deferred.poll(true, Duration::ZERO),
             DeferredSwitchPoll::Wait
         );
-        let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::from_millis(20))
-        else {
-            panic!("the shell gave up focus");
-        };
+        let actions = release_shell_focus(&mut deferred);
         let mut session = SwitcherSession::new(SwitcherSessionSettings {
             typed_search: true,
             release_alt_switches: true,

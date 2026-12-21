@@ -270,7 +270,13 @@ mod tests {
             panic!("shell is still dismissing");
         };
         assert_eq!(pending.input.pending_openings(), pending_openings);
-        let DeferredSwitchPoll::Ready(actions) = pending.input.poll(false, Duration::ZERO) else {
+        assert_eq!(
+            pending.input.poll(false, Duration::from_millis(16)),
+            DeferredSwitchPoll::Wait
+        );
+        let DeferredSwitchPoll::Ready(actions) =
+            pending.input.poll(false, Duration::from_millis(32))
+        else {
             panic!("input must resume when the shell releases focus");
         };
         assert_eq!(actions, later);

@@ -601,7 +601,12 @@ mod tests {
                     deferred.poll(true, Duration::ZERO),
                     DeferredSwitchPoll::Wait
                 );
-                let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::ZERO)
+                assert_eq!(
+                    deferred.poll(false, Duration::from_millis(16)),
+                    DeferredSwitchPoll::Wait
+                );
+                let DeferredSwitchPoll::Ready(actions) =
+                    deferred.poll(false, Duration::from_millis(32))
                 else {
                     panic!("focus must release completion");
                 };
@@ -712,7 +717,13 @@ mod tests {
                 deferred.poll(true, Duration::ZERO),
                 DeferredSwitchPoll::Wait
             );
-            let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::ZERO) else {
+            assert_eq!(
+                deferred.poll(false, Duration::from_millis(16)),
+                DeferredSwitchPoll::Wait
+            );
+            let DeferredSwitchPoll::Ready(actions) =
+                deferred.poll(false, Duration::from_millis(32))
+            else {
                 panic!("focus must release queued input");
             };
             let mut activations = Vec::new();

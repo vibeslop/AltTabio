@@ -97,6 +97,10 @@ mod tests {
             |_| panic!("The known Start window does not need another process lookup"),
         );
         assert_eq!(
+            deferred.poll(remaining.is_some(), Duration::from_millis(16)),
+            DeferredSwitchPoll::Wait
+        );
+        assert_eq!(
             deferred.poll(remaining.is_some(), Duration::from_millis(32)),
             DeferredSwitchPoll::Ready(vec![InputAction::AltReleased]),
             "A hidden or cloaked Start must not retain the overlay until its timeout"
