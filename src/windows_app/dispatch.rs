@@ -2,9 +2,9 @@ use super::App;
 use super::mouse::WM_MOUSE_LEAVE;
 use crate::app_messages::{
     CLOSE_REFRESH_TIMER_ID, FilterPointerAction, LISTED_REFRESH_RETRY_TIMER_ID,
-    SHELL_DISMISS_TIMER_ID, WM_CLEAR_FILTER, WM_FILTER_POINTER, WM_FOREGROUND_CHECK,
-    WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH, WM_OUTSIDE_POINTER, WM_SHOW_ABOUT, WM_SHOW_SETTINGS,
-    WM_TRAY_CALLBACK,
+    OPENING_REPAINT_TIMER_ID, SHELL_DISMISS_TIMER_ID, WM_CLEAR_FILTER, WM_FILTER_POINTER,
+    WM_FOREGROUND_CHECK, WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH, WM_OUTSIDE_POINTER,
+    WM_SHOW_ABOUT, WM_SHOW_SETTINGS, WM_TRAY_CALLBACK,
 };
 use crate::hook::{HookThread, decode_action};
 use crate::shell_menu;
@@ -169,6 +169,10 @@ impl App {
             }
             WM_TIMER if wparam.0 == SHELL_DISMISS_TIMER_ID => {
                 self.handle_shell_dismissal();
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == OPENING_REPAINT_TIMER_ID => {
+                self.handle_opening_repaint();
                 Some(LRESULT(0))
             }
             WM_CLEAR_FILTER => {

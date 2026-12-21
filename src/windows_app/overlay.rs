@@ -1,6 +1,7 @@
 use super::App;
 use super::activation::{acquire_foreground_window, resolve_activation_target};
 use super::display::position_on_cursor_monitor;
+use crate::app_messages::OPENING_REPAINT_TIMER_ID;
 use crate::preview::DwmPreview;
 use crate::renderer::RenderOptions;
 use crate::task_query::enumerate_switchable_windows_with_cache;
@@ -13,10 +14,12 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_OWNER, GetForegroundWindow, GetQueueStatus, GetWindow, HWND_TOPMOST, IsWindowVisible,
-    QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
+    KillTimer, QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow,
 };
 use windows::core::Error;
+
+const OPENING_REPAINT_DELAY_MS: u32 = 32;
 
 impl App {
     pub(super) fn show_overlay(&mut self, selection_delta: Option<i32>) {
@@ -103,11 +106,34 @@ impl App {
         self.finish_opening(foreground);
     }
 
-    /// Activation can lose the immediate Direct2D frame while leaving the DWM thumbnail
-    /// visible. Queue one normal paint after focus settles, including after Start or Search.
+    /// The compositor can drop both the first Direct2D frame and an immediate
+    /// `WM_PAINT`, leaving only the DWM thumbnail. Request one later paint
+    /// without blocking activation or the next input.
     fn finish_opening(&mut self, foreground: HWND) {
         let _lost = self.overlay_focus.observe(foreground == self.hwnd);
-        self.invalidate_overlay();
+        let timer = unsafe {
+            // SAFETY: the live overlay owns this timer. No callback pointer is retained.
+            SetTimer(
+                Some(self.hwnd),
+                OPENING_REPAINT_TIMER_ID,
+                OPENING_REPAINT_DELAY_MS,
+                None,
+            )
+        };
+        if timer == 0 {
+            self.invalidate_overlay();
+        }
+    }
+
+    fn cancel_opening_repaint(&self) -> bool {
+        // SAFETY: this ID belongs exclusively to the opening repaint on this UI thread.
+        unsafe { KillTimer(Some(self.hwnd), OPENING_REPAINT_TIMER_ID).is_ok() }
+    }
+
+    pub(super) fn handle_opening_repaint(&self) {
+        if self.cancel_opening_repaint() && self.is_visible() {
+            self.invalidate_overlay();
+        }
     }
 
     pub(super) fn hide_overlay(&mut self) {
@@ -124,6 +150,7 @@ impl App {
     }
 
     fn hide_overlay_contents(&mut self) {
+        self.cancel_opening_repaint();
         self.overlay_focus.reset();
         self.hide_filter_feedback();
         self.stop_shell_dismissal();
@@ -360,8 +387,9 @@ mod tests {
     fn opening_repaints_once_after_focus_without_more_input() -> windows::core::Result<()> {
         use crate::settings_io::SettingsStore;
         use crate::win32::ComApartment;
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::Graphics::Gdi::GetUpdateRect;
-        use windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
+        use windows::Win32::UI::WindowsAndMessaging::{SWP_NOZORDER, WM_TIMER};
 
         let _apartment = ComApartment::initialize()?;
         let window = FixtureWindow::new(None, false);
@@ -388,14 +416,32 @@ mod tests {
             // SAFETY: the owned window stays live and this query does not change its update region.
             GetUpdateRect(window.0, None, false).as_bool()
         };
+        let tick = |app: &mut App| {
+            assert!(
+                app.handle_message(WM_TIMER, WPARAM(OPENING_REPAINT_TIMER_ID), LPARAM(0))
+                    .is_some()
+            );
+        };
         for foreground in [HWND::default(), window.0] {
             app.draw_and_validate();
             assert!(!paint_pending());
             app.finish_opening(foreground);
-            assert!(paint_pending(), "focus must leave a recovery paint pending");
+            assert!(
+                !paint_pending(),
+                "an immediate paint can miss the same frame"
+            );
+            tick(&mut app);
+            assert!(paint_pending(), "the timer must request a recovery paint");
             app.paint();
+            tick(&mut app);
             assert!(!paint_pending(), "the recovery paint must not repeat");
         }
+        app.finish_opening(window.0);
+        app.hide_overlay();
+        assert!(
+            !app.cancel_opening_repaint(),
+            "hiding must cancel the timer"
+        );
         Ok(())
     }
 
