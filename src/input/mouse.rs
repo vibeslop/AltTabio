@@ -606,7 +606,7 @@ mod tests {
                     DeferredSwitchPoll::Wait
                 );
                 let DeferredSwitchPoll::Ready(actions) =
-                    deferred.poll(false, Duration::from_millis(32))
+                    deferred.poll(false, Duration::from_millis(48))
                 else {
                     panic!("focus must release completion");
                 };
@@ -722,7 +722,7 @@ mod tests {
                 DeferredSwitchPoll::Wait
             );
             let DeferredSwitchPoll::Ready(actions) =
-                deferred.poll(false, Duration::from_millis(32))
+                deferred.poll(false, Duration::from_millis(48))
             else {
                 panic!("focus must release queued input");
             };

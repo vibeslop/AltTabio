@@ -275,7 +275,7 @@ mod tests {
             DeferredSwitchPoll::Wait
         );
         let DeferredSwitchPoll::Ready(actions) =
-            pending.input.poll(false, Duration::from_millis(32))
+            pending.input.poll(false, Duration::from_millis(48))
         else {
             panic!("input must resume when the shell releases focus");
         };

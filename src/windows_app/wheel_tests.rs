@@ -175,7 +175,7 @@ fn delayed_wheel_case(
             DeferredSwitchPoll::Wait
         );
         let DeferredSwitchPoll::Ready(mut actions) =
-            pending.input.poll(false, Duration::from_millis(32))
+            pending.input.poll(false, Duration::from_millis(48))
         else {
             panic!("queued input must resume after shell dismissal");
         };

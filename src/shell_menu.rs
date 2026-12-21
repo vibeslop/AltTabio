@@ -101,7 +101,7 @@ mod tests {
             DeferredSwitchPoll::Wait
         );
         assert_eq!(
-            deferred.poll(remaining.is_some(), Duration::from_millis(32)),
+            deferred.poll(remaining.is_some(), Duration::from_millis(48)),
             DeferredSwitchPoll::Ready(vec![InputAction::AltReleased]),
             "A hidden or cloaked Start must not retain the overlay until its timeout"
         );

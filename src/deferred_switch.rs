@@ -4,6 +4,7 @@ use crate::input::InputAction;
 use std::time::Duration;
 
 const MAX_ACTIONS: usize = 32;
+const FOCUS_SETTLE_TIME: Duration = Duration::from_millis(32);
 const RETRY_AFTER: Duration = Duration::from_millis(150);
 const TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -17,7 +18,7 @@ pub enum DeferredSwitchPoll {
 
 pub struct DeferredSwitch {
     actions: Vec<InputAction>,
-    saw_shell_release: bool,
+    shell_released_at: Option<Duration>,
     retried: bool,
     cancelled: bool,
 }
@@ -40,7 +41,7 @@ impl DeferredSwitch {
     pub fn new(first: InputAction) -> Self {
         Self {
             actions: vec![first],
-            saw_shell_release: false,
+            shell_released_at: None,
             retried: false,
             cancelled: false,
         }
@@ -86,7 +87,8 @@ impl DeferredSwitch {
     }
 
     /// Start and Search can briefly restore the previous app after disappearing.
-    /// Confirm the handoff before focusing the preview or activating a selection.
+    /// Timer messages can arrive close together, so measure how long focus has
+    /// stayed away before focusing the preview or activating a selection.
     #[must_use]
     pub fn poll(&mut self, shell_has_focus: bool, elapsed: Duration) -> DeferredSwitchPoll {
         if self.cancelled || elapsed >= TIMEOUT {
@@ -95,13 +97,13 @@ impl DeferredSwitch {
             return DeferredSwitchPoll::Cancel;
         }
         if !shell_has_focus {
-            if !self.saw_shell_release {
-                self.saw_shell_release = true;
+            let released_at = *self.shell_released_at.get_or_insert(elapsed);
+            if elapsed.saturating_sub(released_at) < FOCUS_SETTLE_TIME {
                 return DeferredSwitchPoll::Wait;
             }
             return DeferredSwitchPoll::Ready(core::mem::take(&mut self.actions));
         }
-        self.saw_shell_release = false;
+        self.shell_released_at = None;
         if !self.retried && elapsed >= RETRY_AFTER {
             self.retried = true;
             DeferredSwitchPoll::RetryDismissal
@@ -121,7 +123,7 @@ mod tests {
             deferred.poll(false, Duration::from_millis(16)),
             DeferredSwitchPoll::Wait
         );
-        let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::from_millis(32))
+        let DeferredSwitchPoll::Ready(actions) = deferred.poll(false, Duration::from_millis(48))
         else {
             panic!("queued input must resume after the shell releases focus");
         };
@@ -129,17 +131,23 @@ mod tests {
     }
 
     #[test]
-    fn open_preview_waits_for_two_consecutive_polls_without_shell_focus() {
+    fn preview_waits_for_stable_focus_even_when_polls_arrive_together() {
         let mut deferred = DeferredSwitch::new(InputAction::Switch(1));
         assert_eq!(deferred.take_preview_actions(), [InputAction::Switch(1)]);
-        for (elapsed, shell_has_focus) in [(16, false), (32, true), (48, false)] {
+        for (elapsed, shell_has_focus) in [
+            (16, false),
+            (17, false),
+            (32, true),
+            (48, false),
+            (79, false),
+        ] {
             assert_eq!(
                 deferred.poll(shell_has_focus, Duration::from_millis(elapsed)),
                 DeferredSwitchPoll::Wait
             );
         }
         assert_eq!(
-            deferred.poll(false, Duration::from_millis(64)),
+            deferred.poll(false, Duration::from_millis(80)),
             DeferredSwitchPoll::Ready(Vec::new())
         );
     }
@@ -155,6 +163,10 @@ mod tests {
         assert!(deferred.push(InputAction::AltReleased));
         assert_eq!(
             deferred.poll(false, Duration::from_millis(32)),
+            DeferredSwitchPoll::Wait
+        );
+        assert_eq!(
+            deferred.poll(false, Duration::from_millis(48)),
             DeferredSwitchPoll::Ready(vec![InputAction::AltReleased])
         );
     }
