@@ -5,16 +5,16 @@ use crate::dialog_host::{self, DialogFrame, DialogWindow, ModalDialog};
 use crate::native_drawing::{OwnedBrush, OwnedFont, rgb, system_color};
 use crate::native_theme::{DarkModeApi, resolve_current_theme};
 use crate::win32::{self, low_word, wide};
-use alttabio::dialog_layout::{Size, known_dpi, scale};
+use alttabio::dialog_layout::{BASE_DPI, Size, known_dpi, scale};
 use alttabio::settings::Theme;
 use alttabio::theme::ResolvedTheme;
-use alttabio::update_status::{Command, View};
+use alttabio::update_status::{CLOSE_ACTION_LABELS, Command, PRIMARY_ACTION_LABELS, View};
 use std::cell::RefCell;
 use std::rc::Rc;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    COLOR_WINDOW, COLOR_WINDOWTEXT, FW_NORMAL, FW_SEMIBOLD, HBRUSH, HDC, InvalidateRect,
-    SetBkColor, SetTextColor,
+    COLOR_WINDOW, COLOR_WINDOWTEXT, CreateCompatibleDC, DeleteDC, FW_NORMAL, FW_SEMIBOLD, HBRUSH,
+    HDC, HFONT, InvalidateRect, SetBkColor, SetTextColor,
 };
 use windows::Win32::UI::Controls::{
     ICC_PROGRESS_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, PBM_SETMARQUEE, PBM_SETPOS,
@@ -334,13 +334,8 @@ impl UpdateWindow {
         }
         self.fonts = vec![heading, body, small];
         let extra = if self.details_open { 120 } else { 0 };
-        let (wider, primary_extra, close_extra) = if alttabio::localization::current_language()
-            == alttabio::localization::Language::Russian
-        {
-            (116, 100, 16)
-        } else {
-            (0, 0, 0)
-        };
+        let (wider, primary_extra, close_extra) =
+            action_width_adjustments(self.dpi, self.fonts[1].0)?;
         let size = FRAME.window_size(
             Size::new(470 + wider, 300 + extra).scaled(self.dpi),
             self.dpi,
@@ -570,4 +565,46 @@ fn create_controls(
         )
     }?;
     Ok(controls)
+}
+
+struct MeasurementDc(HDC);
+
+impl Drop for MeasurementDc {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            // SAFETY: this guard uniquely owns the memory DC created in action_width_adjustments.
+            let _deleted = unsafe { DeleteDC(self.0) };
+        }
+    }
+}
+
+fn action_width_adjustments(dpi: u32, font: HFONT) -> Result<(i32, i32, i32)> {
+    // SAFETY: None creates an owned memory DC compatible with the screen without borrowing a window.
+    let dc = MeasurementDc(unsafe { CreateCompatibleDC(None) });
+    if dc.0.is_invalid() {
+        return Err(windows::core::Error::from_thread());
+    }
+    let primary_extra = extra_button_width(dc.0, font, dpi, PRIMARY_ACTION_LABELS, 150)?;
+    let close_extra = extra_button_width(dc.0, font, dpi, CLOSE_ACTION_LABELS, 64)?;
+    Ok((primary_extra + close_extra, primary_extra, close_extra))
+}
+
+fn extra_button_width(
+    dc: HDC,
+    font: HFONT,
+    dpi: u32,
+    labels: &[&str],
+    base_width: i32,
+) -> Result<i32> {
+    let mut widest = 0;
+    for label in labels {
+        let measured =
+            crate::native_drawing::measure_text(dc, alttabio::localization::tr(label), font)?;
+        widest = widest.max(measured.cx);
+    }
+    let dpi_i64 = i64::from(dpi.max(1));
+    let needed = i32::try_from((i64::from(widest) * i64::from(BASE_DPI) + dpi_i64 - 1) / dpi_i64)
+        .unwrap_or(base_width)
+        + 24;
+    Ok((needed - base_width).max(0))
 }

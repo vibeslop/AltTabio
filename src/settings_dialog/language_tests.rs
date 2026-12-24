@@ -21,6 +21,13 @@ fn visible_controls(state: &DialogState) -> Vec<Control> {
         .collect()
 }
 
+fn language_index(language: Language) -> usize {
+    Language::ALL
+        .iter()
+        .position(|item| *item == language)
+        .unwrap_or_default()
+}
+
 #[test]
 fn language_preview_preserves_page_visibility_and_scroll_position() -> Result<()> {
     let dialog = dialog()?;
@@ -33,8 +40,8 @@ fn language_preview_preserves_page_visibility_and_scroll_position() -> Result<()
         let offset = state.pages.offset();
         let visible = visible_controls(&state);
         let combo = state.controls.get(Control::Selector(Selector::Language));
-        for index in [2, 3, 1, 0] {
-            // SAFETY: the hidden test combo contains all four language entries.
+        for index in (0..Language::ALL.len()).rev() {
+            // SAFETY: the hidden test combo contains every language entry in Language::ALL.
             unsafe { SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(index)), None) };
             state.apply_selected_language()?;
             assert_eq!(
@@ -84,16 +91,20 @@ fn language_preview_preserves_drafts_and_cancel_restores_the_ui_language() -> Re
     unsafe {
         SendMessageW(checkbox, BM_CLICK, None, None);
     }
-    for (index, expected) in [
-        (2, "Настройки AltTabio"),
-        (3, "AltTabio 设置"),
-        (0, "AltTabio Settings"),
+    for (language, expected) in [
+        (Language::Russian, "Настройки AltTabio"),
+        (Language::German, "AltTabio-Einstellungen"),
+        (Language::Japanese, "AltTabio の設定"),
+        (Language::SimplifiedChinese, "AltTabio 设置"),
+        (Language::TraditionalChinese, "AltTabio 設定"),
+        (Language::System, "AltTabio Settings"),
     ] {
+        let index = language_index(language);
         let combo = host
             .state_mut()?
             .controls
             .get(Control::Selector(Selector::Language));
-        // SAFETY: this live hidden combo has all four entries and accepts a scalar index.
+        // SAFETY: this live hidden combo contains all Language::ALL entries and accepts a scalar index.
         unsafe {
             SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(index)), None);
         }
@@ -121,18 +132,15 @@ fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
     let dialog = dialog()?;
     let host = dialog.host()?;
     let image = super::test_support::RenderTarget::new(800, 800)?;
+    let explicit_languages: Vec<_> = Language::ALL
+        .into_iter()
+        .filter(|language| *language != Language::System)
+        .collect();
     for dpi in [BASE_DPI, 144, 192] {
         host.state_mut()?.update_dpi(dpi)?;
         resize_client(&dialog, Size::new(640, 420).scaled(dpi))?;
-        for language in [
-            Language::English,
-            Language::Russian,
-            Language::SimplifiedChinese,
-        ] {
-            let index = Language::ALL
-                .iter()
-                .position(|item| *item == language)
-                .unwrap_or_default();
+        for &language in &explicit_languages {
+            let index = language_index(language);
             let combo = host
                 .state_mut()?
                 .controls
@@ -164,7 +172,32 @@ fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
                 let size = crate::native_drawing::measure_text(image.dc, entry, fonts.body.0)?;
                 assert!(
                     size.cx <= scale(SELECTOR_WIDTH - 32, dpi),
-                    "{language:?}: {entry}"
+                    "{language:?}: {entry} ({} > {})",
+                    size.cx,
+                    scale(SELECTOR_WIDTH - 32, dpi)
+                );
+            }
+            for selector in Selector::ALL {
+                let label = Control::Label(selector);
+                let size =
+                    crate::native_drawing::measure_text(image.dc, label.text(), fonts.body.0)?;
+                let available = label.rect(&state.layout()).width;
+                assert!(
+                    size.cx <= available,
+                    "{language:?} selector {selector:?} at {dpi}: {} > {available}",
+                    size.cx
+                );
+            }
+            for button in [DialogButton::Ok, DialogButton::Cancel] {
+                let control = Control::Button(button);
+                let size =
+                    crate::native_drawing::measure_text(image.dc, control.text(), fonts.button.0)?;
+                let available = control.rect(&state.layout()).width - scale(12, dpi);
+                assert!(
+                    size.cx <= available,
+                    "{language:?} button {button:?} ({}) at {dpi}: {} > {available}",
+                    control.text(),
+                    size.cx
                 );
             }
             for option in SettingOption::ALL {
@@ -190,7 +223,7 @@ fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
     host.state_mut()?.accept();
     assert_eq!(
         host.state_mut()?.settings.general.language,
-        Language::SimplifiedChinese
+        Language::TraditionalChinese
     );
     dialog.destroy()?;
     Ok(())

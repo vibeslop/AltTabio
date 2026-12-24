@@ -22,20 +22,32 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
     // SAFETY: desktop is a borrowed system window and is never destroyed by this test.
     let owner = unsafe { GetDesktopWindow() };
     let mut window = UpdateWindow::create(owner, Theme::Dark)?;
-    for language in [
-        Language::English,
-        Language::Russian,
-        Language::SimplifiedChinese,
-    ] {
+    for language in Language::ALL
+        .into_iter()
+        .filter(|language| *language != Language::System)
+    {
         preview.set(language);
         for status in [
+            Status::Current(std::time::SystemTime::now()),
             Status::Available(Update {
                 version,
                 url: "fixture".into(),
             }),
+            Status::Downloading {
+                received: 50,
+                total: 100,
+            },
             Status::Ready(version),
             Status::Failed {
+                stage: None,
+                detail: "Settings".into(),
+            },
+            Status::Failed {
                 stage: Some(Stage::Download),
+                detail: "Settings".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Prepare),
                 detail: "Settings".into(),
             },
             Status::LocalBuild,

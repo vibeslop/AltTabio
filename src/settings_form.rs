@@ -7,6 +7,7 @@ use crate::localization::{Language, tr};
 use crate::settings::{IconColor, ListScale, Settings, Theme};
 
 pub const SELECTOR_ITEM_HEIGHT: i32 = 32;
+const MAX_SELECTOR_VISIBLE_ITEMS: usize = 8;
 pub const SELECTOR_WIDTH: i32 = 160;
 pub const MIN_CLIENT_WIDTH: i32 = 640;
 pub const MIN_CLIENT_HEIGHT: i32 = 420;
@@ -119,10 +120,11 @@ impl Control {
     pub fn window_rect(self, layout: &SettingsLayout, dpi: u32) -> Rect {
         let rect = self.rect(layout);
         if let Self::Selector(selector) = self {
+            let visible_items = selector.entries().len().min(MAX_SELECTOR_VISIBLE_ITEMS);
             Rect {
                 height: rect.height
                     + scale(SELECTOR_ITEM_HEIGHT, dpi)
-                        * i32::try_from(selector.entries().len()).unwrap_or_default(),
+                        * i32::try_from(visible_items).unwrap_or_default(),
                 ..rect
             }
         } else {

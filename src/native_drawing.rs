@@ -1,14 +1,11 @@
 //! Shared GDI drawing and owned resources for native dialogs.
 
-#[cfg(test)]
-use windows::Win32::Foundation::SIZE;
-use windows::Win32::Foundation::{COLORREF, RECT};
-#[cfg(test)]
-use windows::Win32::Graphics::Gdi::GetTextExtentPoint32W;
+use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BACKGROUND_MODE, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
-    DEFAULT_CHARSET, DeleteObject, FF_DONTCARE, FillRect, GetSysColor, HBRUSH, HDC, HFONT, HGDIOBJ,
-    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    DEFAULT_CHARSET, DeleteObject, FF_DONTCARE, FillRect, GetSysColor, GetTextExtentPoint32W,
+    HBRUSH, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor,
+    TRANSPARENT,
 };
 use windows::core::{Error, Result, w};
 
@@ -94,7 +91,6 @@ pub(crate) fn frame_color(dc: HDC, rect: RECT, color: COLORREF, thickness: i32) 
     Ok(())
 }
 
-#[cfg(test)]
 pub(crate) fn measure_text(dc: HDC, label: &str, font: HFONT) -> Result<SIZE> {
     let _font = SelectedFont::new(dc, font)?;
     let text = label.encode_utf16().collect::<Vec<_>>();

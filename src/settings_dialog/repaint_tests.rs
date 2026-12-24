@@ -130,8 +130,8 @@ fn check_language_painting(dpi: u32, theme_index: usize) -> Result<()> {
         )
         .ok()?;
     }
-    for index in [2, 3, 1, 0] {
-        // SAFETY: the language selector owns all four entries; only a scalar index is sent.
+    for index in [2, 8, 12, 13, 1, 0] {
+        // SAFETY: the language selector owns every Language::ALL entry; only a scalar index is sent.
         unsafe { SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(index)), None) };
         host.state_mut()?.queue_selector_preview(Selector::Language);
         super::super::page_tests::pump(dialog.window());

@@ -35,7 +35,7 @@ Letting go of Alt switches to the selected window. If you start typing to search
 
 ## Settings, updates, and uninstall
 
-Open **Settings** from the tray icon. AltTabio is available in English, Russian, and Simplified Chinese. See the [Docs](https://vibeslop.github.io/AltTabio/docs/) for every shortcut, setting, and permission detail.
+Open **Settings** from the tray icon. AltTabio is available in 13 languages (English, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Russian, Ukrainian, Japanese, Korean, Simplified Chinese, and Traditional Chinese). See the [Docs](https://vibeslop.github.io/AltTabio/docs/) for every shortcut, setting, and permission detail.
 
 AltTabio checks for updates daily and updates itself while your computer is idle, keeping your settings. You can turn off automatic updates in Settings and check manually from the tray icon. For technical details on Windows updates, see [docs/windows-updater.md](docs/windows-updater.md).
 
