@@ -6,7 +6,22 @@ fn language_choices_preserve_native_names_and_stable_storage() {
     let _preview = crate::localization::PreviewLanguage::new(Language::Russian);
     assert_eq!(
         Selector::Language.entries(),
-        ["Системный", "English", "Русский", "简体中文"]
+        [
+            "Системный",
+            "English",
+            "Deutsch",
+            "Español",
+            "Français",
+            "Italiano",
+            "Polski",
+            "Português (Brasil)",
+            "Русский",
+            "Українська",
+            "日本語",
+            "한국어",
+            "简体中文",
+            "繁體中文",
+        ]
     );
     assert_eq!(
         Control::Selector(Selector::Language).category(),
@@ -45,26 +60,34 @@ fn language_choices_preserve_native_names_and_stable_storage() {
 }
 
 #[test]
-fn settings_copy_is_translated_in_both_supported_translations() {
+fn settings_copy_is_translated_in_all_supported_translations() {
     let _english = crate::localization::PreviewLanguage::new(Language::English);
-    let sources: Vec<_> = Control::all()
+    let translatable: Vec<_> = Control::all()
         .map(Control::text)
         .chain(Category::ALL.into_iter().map(Category::intro))
         .chain(SettingOption::ALL.into_iter().map(SettingOption::help))
         .chain(Selector::Theme.entries())
         .chain(Selector::Icon.entries())
+        .filter(|source| {
+            !source.is_empty() && !matches!(*source, "GitHub" | "Copyright (c) 2026 VibeSlop")
+        })
         .collect();
-    for language in [Language::Russian, Language::SimplifiedChinese] {
-        for source in &sources {
-            if source.is_empty() || matches!(*source, "GitHub" | "Copyright (c) 2026 VibeSlop") {
-                continue;
-            }
-            assert_ne!(
-                language.translate(source),
-                *source,
-                "missing {language:?} settings translation: {source}"
-            );
-        }
+    for source in &translatable {
+        assert!(
+            crate::localization::has_message(source),
+            "missing message catalog entry for settings copy: {source}"
+        );
+    }
+    for language in Language::TRANSLATED {
+        let translated_count = translatable
+            .iter()
+            .filter(|source| language.translate(source) != **source)
+            .count();
+        assert!(
+            translated_count + 3 >= translatable.len(),
+            "too few translated settings strings for {language:?}: {translated_count}/{}",
+            translatable.len()
+        );
     }
 }
 

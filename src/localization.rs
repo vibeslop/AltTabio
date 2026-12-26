@@ -11,16 +11,52 @@ pub enum Language {
     #[default]
     System,
     English,
+    German,
+    Spanish,
+    French,
+    Italian,
+    Polish,
+    PortugueseBrazil,
     Russian,
+    Ukrainian,
+    Japanese,
+    Korean,
     SimplifiedChinese,
+    TraditionalChinese,
 }
 
 impl Language {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 14] = [
         Self::System,
         Self::English,
+        Self::German,
+        Self::Spanish,
+        Self::French,
+        Self::Italian,
+        Self::Polish,
+        Self::PortugueseBrazil,
         Self::Russian,
+        Self::Ukrainian,
+        Self::Japanese,
+        Self::Korean,
         Self::SimplifiedChinese,
+        Self::TraditionalChinese,
+    ];
+
+    #[cfg(test)]
+    pub const TRANSLATED: [Self; 12] = [
+        Self::German,
+        Self::Spanish,
+        Self::French,
+        Self::Italian,
+        Self::Polish,
+        Self::PortugueseBrazil,
+        Self::Russian,
+        Self::Ukrainian,
+        Self::Japanese,
+        Self::Korean,
+        Self::SimplifiedChinese,
+        Self::TraditionalChinese,
     ];
 
     #[must_use]
@@ -36,8 +72,18 @@ impl Language {
         match self {
             Self::System => "System",
             Self::English => "en",
+            Self::German => "de",
+            Self::Spanish => "es",
+            Self::French => "fr",
+            Self::Italian => "it",
+            Self::Polish => "pl",
+            Self::PortugueseBrazil => "pt-BR",
             Self::Russian => "ru",
+            Self::Ukrainian => "uk",
+            Self::Japanese => "ja",
+            Self::Korean => "ko",
             Self::SimplifiedChinese => "zh-Hans",
+            Self::TraditionalChinese => "zh-Hant",
         }
     }
 
@@ -46,13 +92,23 @@ impl Language {
         match self {
             Self::System => tr("System"),
             Self::English => "English",
+            Self::German => "Deutsch",
+            Self::Spanish => "Español",
+            Self::French => "Français",
+            Self::Italian => "Italiano",
+            Self::Polish => "Polski",
+            Self::PortugueseBrazil => "Português (Brasil)",
             Self::Russian => "Русский",
+            Self::Ukrainian => "Українська",
+            Self::Japanese => "日本語",
+            Self::Korean => "한국어",
             Self::SimplifiedChinese => "简体中文",
+            Self::TraditionalChinese => "繁體中文",
         }
     }
 
     /// The first supported language in the OS's ordered UI preferences, then English.
-    /// Traditional Chinese is not silently substituted with Simplified Chinese.
+    /// Simplified and Traditional Chinese are distinguished by script and region subtags.
     #[must_use]
     pub fn from_preferences(preferences: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         preferences
@@ -66,14 +122,23 @@ impl Language {
         let parts: Vec<_> = normalized.split('-').collect();
         match *parts.first()? {
             "en" => Some(Self::English),
+            "de" => Some(Self::German),
+            "es" => Some(Self::Spanish),
+            "fr" => Some(Self::French),
+            "it" => Some(Self::Italian),
+            "pl" => Some(Self::Polish),
+            "pt" => Some(Self::PortugueseBrazil),
             "ru" => Some(Self::Russian),
+            "uk" => Some(Self::Ukrainian),
+            "ja" => Some(Self::Japanese),
+            "ko" => Some(Self::Korean),
             "zh" => {
                 if parts.contains(&"hant") {
-                    None
+                    Some(Self::TraditionalChinese)
                 } else if parts.contains(&"hans") {
                     Some(Self::SimplifiedChinese)
                 } else if parts.iter().any(|part| matches!(*part, "tw" | "hk" | "mo")) {
-                    None
+                    Some(Self::TraditionalChinese)
                 } else {
                     Some(Self::SimplifiedChinese)
                 }
@@ -86,6 +151,12 @@ impl Language {
     pub fn translate(self, source: &str) -> &str {
         messages::translate(self, source)
     }
+}
+
+#[cfg(test)]
+#[must_use]
+pub fn has_message(source: &str) -> bool {
+    messages::has_source(source)
 }
 
 static SYSTEM: AtomicU8 = AtomicU8::new(Language::English as u8);
@@ -192,27 +263,51 @@ mod tests {
 
     #[test]
     fn preferred_ui_languages_match_language_and_script() {
-        for tag in ["ru-RU", "ru-UA", "RU_ru"] {
-            assert_eq!(Language::from_preferences([tag]), Language::Russian);
-        }
-        for tag in ["zh", "zh-CN", "zh-SG", "zh-Hans", "zh-Hans-HK"] {
-            assert_eq!(
-                Language::from_preferences([tag]),
-                Language::SimplifiedChinese
-            );
-        }
-        for tag in ["zh-Hant", "zh-Hant-CN", "zh-TW", "zh-HK", "zh-MO"] {
-            assert_eq!(Language::from_preferences([tag, "ru"]), Language::Russian);
+        for (tag, expected) in [
+            ("en-GB", Language::English),
+            ("de-DE", Language::German),
+            ("de-AT", Language::German),
+            ("es-ES", Language::Spanish),
+            ("es-MX", Language::Spanish),
+            ("fr-FR", Language::French),
+            ("fr-CA", Language::French),
+            ("it-IT", Language::Italian),
+            ("pl-PL", Language::Polish),
+            ("pt", Language::PortugueseBrazil),
+            ("pt-BR", Language::PortugueseBrazil),
+            ("pt-PT", Language::PortugueseBrazil),
+            ("ru-RU", Language::Russian),
+            ("ru-UA", Language::Russian),
+            ("RU_ru", Language::Russian),
+            ("uk-UA", Language::Ukrainian),
+            ("ja-JP", Language::Japanese),
+            ("ko-KR", Language::Korean),
+            ("zh", Language::SimplifiedChinese),
+            ("zh-CN", Language::SimplifiedChinese),
+            ("zh-SG", Language::SimplifiedChinese),
+            ("zh-Hans", Language::SimplifiedChinese),
+            ("zh-Hans-HK", Language::SimplifiedChinese),
+            ("zh-Hant", Language::TraditionalChinese),
+            ("zh-Hant-CN", Language::TraditionalChinese),
+            ("zh-TW", Language::TraditionalChinese),
+            ("zh-HK", Language::TraditionalChinese),
+            ("zh-MO", Language::TraditionalChinese),
+        ] {
+            assert_eq!(Language::from_preferences([tag]), expected, "tag {tag}");
         }
         assert_eq!(
-            Language::from_preferences(["de-DE", "ru", "en"]),
+            Language::from_preferences(["sv-SE", "ru", "en"]),
             Language::Russian
         );
         assert_eq!(
             Language::from_preferences(["en-GB", "ru"]),
             Language::English
         );
-        assert_eq!(Language::from_preferences(["de-DE"]), Language::English);
+        assert_eq!(Language::from_preferences(["sv-SE"]), Language::English);
+        for (index, language) in Language::ALL.into_iter().enumerate() {
+            assert_eq!(usize::from(language as u8), index);
+            assert_eq!(decode(language as u8), language);
+        }
     }
 
     #[test]

@@ -3,6 +3,18 @@ use crate::localization::{message, tr};
 use crate::update::{Update, Version};
 use std::time::SystemTime;
 
+pub const PRIMARY_ACTION_LABELS: &[&str] = &[
+    "Check again",
+    "Install and restart",
+    "Restart now",
+    "Try again",
+    "Retry and restart",
+    "View releases",
+    "Retry restart",
+];
+
+pub const CLOSE_ACTION_LABELS: &[&str] = &["Close", "Later", "Hide"];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Stage {
     Download,
@@ -299,7 +311,23 @@ mod tests {
             Status::Ready(version),
             Status::Restarting,
             Status::Failed {
+                stage: None,
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Download),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
                 stage: Some(Stage::Verify),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Extract),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Prepare),
                 detail: "diagnostic {version}".into(),
             },
             Status::Blocked {
@@ -309,15 +337,26 @@ mod tests {
             Status::LocalBuild,
         ];
         let preview = PreviewLanguage::new(Language::English);
-        for status in statuses {
+        for status in &statuses {
             preview.set(Language::English);
             let english = status.view("1.3.0", true, false);
-            for language in [Language::Russian, Language::SimplifiedChinese] {
+            assert!(
+                CLOSE_ACTION_LABELS.contains(&english.close),
+                "unregistered close action label: {}",
+                english.close
+            );
+            if let Some((label, _)) = english.primary {
+                assert!(
+                    PRIMARY_ACTION_LABELS.contains(&label),
+                    "unregistered primary action label: {label}"
+                );
+            }
+            for language in Language::TRANSLATED {
                 preview.set(language);
                 let view = status.view("1.3.0", true, false);
-                assert_ne!(view.title, english.title);
-                assert_ne!(view.body, english.body);
-                assert_ne!(view.close, english.close);
+                assert_ne!(view.title, english.title, "{language:?} title");
+                assert_ne!(view.body, english.body, "{language:?} body");
+                assert_ne!(view.close, english.close, "{language:?} close");
                 assert_eq!(view.detail, english.detail);
                 assert_eq!(view.progress, english.progress);
                 assert_eq!(
@@ -326,6 +365,31 @@ mod tests {
                 );
                 assert!(!view.body.contains("{version}"));
                 assert!(!view.note.contains("{version}"));
+            }
+        }
+        for language in Language::ALL
+            .into_iter()
+            .filter(|language| *language != Language::System)
+        {
+            preview.set(language);
+            let mut titles = std::collections::BTreeSet::new();
+            for status in &statuses {
+                let title = status.view("1.3.0", true, false).title;
+                assert!(
+                    titles.insert(title.clone()),
+                    "{language:?} duplicate update title: {title}"
+                );
+            }
+            for label in PRIMARY_ACTION_LABELS
+                .iter()
+                .chain(CLOSE_ACTION_LABELS.iter())
+                .chain(["Technical details", "Hide details"].iter())
+            {
+                let translated = tr(label);
+                assert!(
+                    !translated.contains('&'),
+                    "{language:?} native push-button label contains Win32 mnemonic prefix '&': {translated}"
+                );
             }
         }
     }

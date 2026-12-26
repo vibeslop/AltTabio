@@ -52,7 +52,7 @@ impl SettingsLayout {
         let s = |value| scale(value, self.dpi);
         match control {
             Control::Viewport => self.viewport,
-            Control::SidebarTitle => Rect::new(s(24), s(22), self.sidebar.width - s(48), s(30)),
+            Control::SidebarTitle => Rect::new(s(24), s(22), self.sidebar.width - s(32), s(30)),
             Control::Navigation(category) => Rect::new(
                 s(12),
                 if category == Category::About {
