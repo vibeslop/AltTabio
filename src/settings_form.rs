@@ -8,7 +8,7 @@ use crate::settings::{IconColor, ListScale, Settings, Theme};
 
 pub const SELECTOR_ITEM_HEIGHT: i32 = 32;
 const MAX_SELECTOR_VISIBLE_ITEMS: usize = 8;
-pub const SELECTOR_WIDTH: i32 = 160;
+pub const SELECTOR_WIDTH: i32 = 164;
 pub const MIN_CLIENT_WIDTH: i32 = 640;
 pub const MIN_CLIENT_HEIGHT: i32 = 420;
 pub const REPOSITORY_URL: &str = env!("CARGO_PKG_REPOSITORY");

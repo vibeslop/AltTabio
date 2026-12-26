@@ -68,7 +68,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "言語"),
     ("System", "システム"),
-    ("Auto", "自動"),
+    ("Auto", "システム"),
     ("Light", "ライト"),
     ("Dark", "ダーク"),
     ("Theme", "テーマ"),
@@ -137,7 +137,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Open-source window switcher for Windows.",
-        "Windows 向けのオープンソースなウィンドウ スイッチャー。",
+        "Windows 向けのオープンソースのウィンドウ スイッチャー。",
     ),
     ("Version {version}", "バージョン {version}"),
     ("MIT License", "MIT ライセンス"),
@@ -200,7 +200,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Downloading update…", "更新をダウンロードしています…"),
     (
         "You can hide this window. The update will continue.",
-        "このウィンドウを隠しても、更新はバックグラウンドで続行されます。",
+        "このウィンドウを非表示にしても、更新はバックグラウンドで続行されます。",
     ),
     (
         "{received} MB of {total} MB  ({percent}%)",

@@ -172,16 +172,24 @@ fn assert_language_fits_layout(
         }
     }
     for selector in Selector::ALL {
+        let field_width = scale(SELECTOR_WIDTH, dpi) - scale(2, dpi) - scale(28, dpi);
+        let pad = scale(8, dpi);
         let closed_available = match selector {
-            Selector::Language | Selector::ListScale => scale(SELECTOR_WIDTH - 46, dpi),
-            Selector::Icon => scale(SELECTOR_WIDTH - 74, dpi),
-            Selector::Theme => scale(SELECTOR_WIDTH - 86, dpi),
+            Selector::Language | Selector::ListScale => field_width - 2 * pad,
+            Selector::Icon => field_width - 3 * pad - scale(20, dpi),
+            Selector::Theme => field_width - 3 * pad - scale(32, dpi),
         };
+        let popup_available = if selector == Selector::Language {
+            scale(SELECTOR_WIDTH, dpi) - scale(17, dpi) - 2 - scale(16, dpi) - 2 * pad
+        } else {
+            closed_available
+        };
+        let entry_available = closed_available.min(popup_available);
         for entry in selector.entries() {
             let size = crate::native_drawing::measure_text(dc, entry, fonts.body.0)?;
             assert!(
-                size.cx <= closed_available,
-                "{language:?} {selector:?} entry ({entry}) at {dpi}: {} > {closed_available}",
+                size.cx <= entry_available,
+                "{language:?} {selector:?} entry ({entry}) at {dpi}: {} > {entry_available}",
                 size.cx
             );
         }

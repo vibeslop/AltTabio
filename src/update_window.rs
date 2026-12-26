@@ -352,9 +352,14 @@ impl UpdateWindow {
                 SWP_NOZORDER | SWP_NOACTIVATE | windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE,
             )
         }?;
+        let body_height = if self.view.as_ref().is_some_and(|v| v.progress.is_none()) {
+            76
+        } else {
+            52
+        };
         for (index, (x, y, width, height)) in [
             (28, 26, 414 + wider, 34),
-            (28, 72, 414 + wider, 52),
+            (28, 72, 414 + wider, body_height),
             (28, 155, 414 + wider, 44),
             (28, 135, 414 + wider, 5),
             (28, 135, 414 + wider, 5),

@@ -14,7 +14,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The previous input hooks could not be restored. {error}",
-        "Nie udało się przywrócić poprzednich ustawień przechwytywania wejścia. {error}",
+        "Nie udało się przywrócić poprzedniego przechwytywania wejścia. {error}",
     ),
     (
         "Settings rollback also failed: {error}",

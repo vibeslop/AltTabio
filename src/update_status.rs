@@ -311,7 +311,23 @@ mod tests {
             Status::Ready(version),
             Status::Restarting,
             Status::Failed {
+                stage: None,
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Download),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
                 stage: Some(Stage::Verify),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Extract),
+                detail: "diagnostic {version}".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Prepare),
                 detail: "diagnostic {version}".into(),
             },
             Status::Blocked {
@@ -321,7 +337,7 @@ mod tests {
             Status::LocalBuild,
         ];
         let preview = PreviewLanguage::new(Language::English);
-        for status in statuses {
+        for status in &statuses {
             preview.set(Language::English);
             let english = status.view("1.3.0", true, false);
             assert!(
@@ -356,29 +372,18 @@ mod tests {
             .filter(|language| *language != Language::System)
         {
             preview.set(language);
-            assert_ne!(
-                Status::Checking.view("1.3.0", true, false).title,
-                Status::Verifying.view("1.3.0", true, false).title,
-                "{language:?} Checking and Verifying titles must differ"
-            );
-            assert_ne!(
-                Status::Failed {
-                    stage: None,
-                    detail: String::new(),
-                }
-                .view("1.3.0", true, false)
-                .title,
-                Status::Failed {
-                    stage: Some(Stage::Verify),
-                    detail: String::new(),
-                }
-                .view("1.3.0", true, false)
-                .title,
-                "{language:?} Check-failure and Verify-failure titles must differ"
-            );
+            let mut titles = std::collections::BTreeSet::new();
+            for status in &statuses {
+                let title = status.view("1.3.0", true, false).title;
+                assert!(
+                    titles.insert(title.clone()),
+                    "{language:?} duplicate update title: {title}"
+                );
+            }
             for label in PRIMARY_ACTION_LABELS
                 .iter()
                 .chain(CLOSE_ACTION_LABELS.iter())
+                .chain(["Technical details", "Hide details"].iter())
             {
                 let translated = tr(label);
                 assert!(

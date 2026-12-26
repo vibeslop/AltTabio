@@ -252,7 +252,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Couldn’t verify the update",
-        "Не вдалося підтвердити оновлення",
+        "Не вдалося перевірити цілісність",
     ),
     (
         "Couldn’t prepare the update",

@@ -120,11 +120,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Find a window by typing while the switcher is open.",
-        "Tippen Sie im geöffneten Umschalter zum Suchen.",
+        "Im geöffneten Umschalter tippen, um zu suchen.",
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Fenster beim Daraufzeigen mit dem Zeiger auswählen.",
+        "Fenster beim Daraufzeigen auswählen.",
     ),
     (
         "Show the window where it sits on the desktop.",

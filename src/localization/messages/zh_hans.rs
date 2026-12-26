@@ -247,7 +247,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Try again", "重试"),
     ("Retry and restart", "重试并重启"),
     ("View releases", "查看发布版本"),
-    ("Retry restart", "重试重新启动"),
+    ("Retry restart", "再次尝试重启"),
     ("Can’t install this update", "无法安装此更新"),
     (
         "AltTabio {version} is available, but this folder allows other apps to replace AltTabio.",

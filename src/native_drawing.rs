@@ -20,6 +20,8 @@ pub(crate) const DRAW_TEXT_SINGLE_LINE: u32 = 0x0020;
 pub(crate) const DRAW_TEXT_WORD_BREAK: u32 = 0x0010;
 pub(crate) const DRAW_TEXT_NO_PREFIX: u32 = 0x0800;
 pub(crate) const DRAW_TEXT_END_ELLIPSIS: u32 = 0x8000;
+#[cfg(test)]
+const DRAW_TEXT_CALC_RECT: u32 = 0x0400;
 
 pub(crate) fn draw_text_with_font(
     dc: HDC,
@@ -103,6 +105,34 @@ pub(crate) fn measure_text(dc: HDC, label: &str, font: HFONT) -> Result<SIZE> {
         Ok(size)
     } else {
         Err(Error::from_thread())
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn measure_wrapped_height(dc: HDC, label: &str, width: i32, font: HFONT) -> Result<i32> {
+    if label.is_empty() {
+        return Ok(0);
+    }
+    let _font = SelectedFont::new(dc, font)?;
+    let text = label.encode_utf16().collect::<Vec<_>>();
+    let mut rect = RECT {
+        right: width,
+        ..Default::default()
+    };
+    let height = unsafe {
+        // SAFETY: text and rect remain live for the synchronous measurement call.
+        DrawTextW(
+            dc,
+            text.as_ptr(),
+            i32::try_from(text.len()).unwrap_or(i32::MAX),
+            &raw mut rect,
+            DRAW_TEXT_WORD_BREAK | DRAW_TEXT_NO_PREFIX | DRAW_TEXT_CALC_RECT,
+        )
+    };
+    if height == 0 {
+        Err(Error::from_thread())
+    } else {
+        Ok(height)
     }
 }
 
