@@ -14,7 +14,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The previous input hooks could not be restored. {error}",
-        "Nie udało się przywrócić poprzednich przechwytywaczy wejścia. {error}",
+        "Nie udało się przywrócić poprzednich ustawień przechwytywania wejścia. {error}",
     ),
     (
         "Settings rollback also failed: {error}",
@@ -31,11 +31,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Szczegóły techniczne"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Nie można monitorować zdarzeń okien: {error}\n\nAktualizacje listy okien na żywo i śledzenie Pulpitu zdalnego są wyłączone do ponownego uruchomienia AltTabio.",
+        "Nie można monitorować zdarzeń okien: {error}\n\nAktualizacje listy okien na żywo i śledzenie przekazywania wejścia do Pulpitu zdalnego są wyłączone do ponownego uruchomienia AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "Nie udało się uruchomić aktualizacji listy okien na żywo: {error}\n\nMonitorowanie zdarzeń okien zostało wyłączone.",
+        "Nie udało się uruchomić niezawodnych aktualizacji listy okien na żywo: {error}\n\nMonitorowanie zdarzeń okien zostało wyłączone.",
     ),
     ("No matching windows", "Brak pasujących okien"),
     ("Settings", "Ustawienia"),
@@ -92,7 +92,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Text and icon size", "Rozmiar tekstu i ikon"),
     ("Compact list", "Zwarta lista"),
     ("Large icons", "Duże ikony"),
-    ("Number shortcuts", "Skróty liczbowe"),
+    ("Number shortcuts", "Skróty cyfrowe"),
     ("App names under titles", "Nazwy aplikacji pod tytułami"),
     ("Visible borders", "Widoczne obramowanie"),
     ("Live window preview", "Podgląd okna na żywo"),
@@ -118,11 +118,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Zaznacza okno po najechaniu kursorem.",
+        "Zaznacz okno po najechaniu kursorem.",
     ),
     (
         "Show the window where it sits on the desktop.",
-        "Pokazuje okno w jego miejscu na pulpicie.",
+        "Pokaż okno w jego miejscu na pulpicie.",
     ),
     (
         "Hold RMB and scroll up or down to switch windows.",
@@ -223,17 +223,17 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio {version} has been downloaded and verified.",
-        "AltTabio {version} zostało pobrane i zweryfikowane.",
+        "Wersja AltTabio {version} została pobrana i zweryfikowana.",
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "Jeśli wybierzesz Później, AltTabio uruchomi się ponownie podczas Twojej nieobecności.",
+        "Jeśli wybierzesz „Później”, AltTabio uruchomi się ponownie podczas Twojej nieobecności.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
         "Uruchom ponownie AltTabio, aby zakończyć instalację. Twoje ustawienia zostaną zachowane.",
     ),
-    ("Restart now", "Uruchom ponownie"),
+    ("Restart now", "Uruchom ponownie teraz"),
     ("Restarting AltTabio…", "Ponowne uruchamianie AltTabio…"),
     (
         "The update is ready. AltTabio will reopen shortly.",
@@ -273,11 +273,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Wystąpił problem z odczytem lub zapisem plików. Sprawdź miejsce na dysku oraz uprawnienia folderu i spróbuj ponownie.",
+        "Wystąpił problem z odczytem lub zapisem plików aktualizacji. Sprawdź miejsce na dysku oraz uprawnienia folderu i spróbuj ponownie.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
-        "AltTabio nie mogło przygotować ponownego uruchomienia. Możesz spróbować ponownie.",
+        "Program AltTabio nie mógł przygotować ponownego uruchomienia. Możesz spróbować ponownie.",
     ),
     (
         "You’re still on version {version}.",
@@ -286,7 +286,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Try again", "Spróbuj ponownie"),
     ("Retry and restart", "Ponów i uruchom ponownie"),
     ("View releases", "Zobacz wydania"),
-    ("Retry restart", "Ponów uruchomienie"),
+    ("Retry restart", "Ponów restart"),
     (
         "Can’t install this update",
         "Nie można zainstalować aktualizacji",
@@ -314,7 +314,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio could not complete this action.",
-        "AltTabio nie mogło wykonać tej operacji.",
+        "Program AltTabio nie mógł wykonać tej operacji.",
     ),
     (
         "Could not read settings from {path}: {error}",

@@ -2,7 +2,7 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "Autostart wurde nicht aktiviert, da nicht erhöhte Prozesse {path} ersetzen können. Verschieben Sie AltTabio zuerst in einen nur für Administratoren beschreibbaren Ordner.",
+        "Autostart wurde nicht aktiviert, da Prozesse ohne Administratorrechte {path} ersetzen können. Verschieben Sie AltTabio zuerst in einen nur für Administratoren beschreibbaren Ordner.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
@@ -18,11 +18,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Settings rollback also failed: {error}",
-        "Zurücksetzen der Einstellungen fehlgeschlagen: {error}",
+        "Die Wiederherstellung der Einstellungen ist ebenfalls fehlgeschlagen: {error}",
     ),
     (
         "Autostart rollback also failed: {error}",
-        "Zurücksetzen des Autostarts fehlgeschlagen: {error}",
+        "Die Wiederherstellung des Autostarts ist ebenfalls fehlgeschlagen: {error}",
     ),
     (
         concat!("AltTabio\nVersion ", env!("CARGO_PKG_VERSION")),
@@ -31,7 +31,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Technische Details"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Fensterereignisse konnten nicht überwacht werden: {error}\n\nLive-Aktualisierungen der Fensterliste und die Remotedesktop-Durchleitung bleiben bis zum Neustart von AltTabio deaktiviert.",
+        "Fensterereignisse konnten nicht überwacht werden: {error}\n\nLive-Aktualisierungen der Fensterliste und die Überwachung der Remotedesktop-Durchleitung bleiben bis zum Neustart von AltTabio deaktiviert.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
@@ -56,11 +56,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The look of your switcher.",
-        "Das Aussehen Ihres Umschaltfensters.",
+        "Das Aussehen Ihres Umschalters.",
     ),
     (
         "Windows across your monitors.",
-        "Fenster auf Ihren Bildschirmen.",
+        "Fenster auf Ihren Monitoren.",
     ),
     (
         "These features may not work reliably.",
@@ -68,7 +68,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "Sprache"),
     ("System", "System"),
-    ("Auto", "Automatisch"),
+    ("Auto", "System"),
     ("Light", "Hell"),
     ("Dark", "Dunkel"),
     ("Theme", "Design"),
@@ -93,7 +93,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Switch when Alt is released",
         "Beim Loslassen von Alt wechseln",
     ),
-    ("Select on hover", "Beim Überfahren auswählen"),
+    ("Select on hover", "Beim Zeigen auswählen"),
     ("Automatic updates", "Automatische Updates"),
     ("Text and icon size", "Text- und Symbolgröße"),
     ("Compact list", "Kompakte Liste"),
@@ -112,7 +112,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Right-button + scroll switching",
-        "Wechsel per Rechtsklick + Mausrad",
+        "Rechte Maustaste + Mausrad",
     ),
     (
         "Check for and install updates automatically.",
@@ -124,7 +124,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Fenster beim Bewegen des Zeigers darüber wählen.",
+        "Fenster beim Daraufzeigen mit dem Zeiger auswählen.",
     ),
     (
         "Show the window where it sits on the desktop.",
@@ -201,7 +201,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Your settings will be kept.",
         "Ihre Einstellungen bleiben erhalten.",
     ),
-    ("Install and restart", "Installieren & neu starten"),
+    ("Install and restart", "Installieren und neu starten"),
     ("Later", "Später"),
     ("Downloading update…", "Update wird heruntergeladen…"),
     (
@@ -248,7 +248,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Couldn’t download update",
-        "Update konnte nicht geladen werden",
+        "Update konnte nicht heruntergeladen werden",
     ),
     (
         "Couldn’t verify the update",
@@ -287,7 +287,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Sie verwenden weiterhin Version {version}.",
     ),
     ("Try again", "Erneut versuchen"),
-    ("Retry and restart", "Wiederholen & neu starten"),
+    ("Retry and restart", "Wiederholen und neu starten"),
     ("View releases", "Releases anzeigen"),
     ("Retry restart", "Neustart wiederholen"),
     (
@@ -336,7 +336,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Could not select the Settings page: {error}",
-        "Einstellungsseite konnte nicht gewählt werden: {error}",
+        "Einstellungsseite konnte nicht ausgewählt werden: {error}",
     ),
     (
         "Autostart status could not be read. {error}",

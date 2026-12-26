@@ -138,7 +138,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Terminate\tF8", "结束进程\tF8"),
     ("Run\tF9", "运行\tF9"),
     ("AltTabio updates", "AltTabio 更新"),
-    ("Hide details", "隐藏详细信息"),
+    ("Hide details", "隐藏详情"),
     (
         "AltTabio will restart when the update is ready.",
         "更新准备就绪后，AltTabio 将重新启动。",
@@ -189,7 +189,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Verifying update…", "正在验证更新…"),
     (
         "Checking the download before installing it.",
-        "正在安装前验证下载的文件。",
+        "安装前正在验证下载的文件。",
     ),
     ("Preparing update…", "正在准备更新…"),
     (
@@ -247,7 +247,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Try again", "重试"),
     ("Retry and restart", "重试并重启"),
     ("View releases", "查看发布版本"),
-    ("Retry restart", "重试重启"),
+    ("Retry restart", "重试重新启动"),
     ("Can’t install this update", "无法安装此更新"),
     (
         "AltTabio {version} is available, but this folder allows other apps to replace AltTabio.",
@@ -264,7 +264,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("You’re using a local build", "您正在使用本地构建版本"),
     (
         "This copy doesn’t update itself from published releases.",
-        "此版本不会从已发布的版本自动更新。",
+        "此副本不会从正式发布版本自动更新。",
     ),
     (
         "Install a published release to use automatic updates.",

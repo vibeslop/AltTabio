@@ -28,14 +28,14 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         concat!("AltTabio\nVersion ", env!("CARGO_PKG_VERSION")),
         concat!("AltTabio\nバージョン ", env!("CARGO_PKG_VERSION")),
     ),
-    ("Technical details", "技術詳細"),
+    ("Technical details", "技術的な詳細"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
         "ウィンドウイベントを監視できませんでした: {error}\n\nAltTabio を再起動するまで、ウィンドウ一覧のリアルタイム更新とリモートデスクトップのパススルー追跡は無効になります。",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "ウィンドウ一覧のリアルタイム更新を開始できませんでした: {error}\n\nウィンドウイベント監視は無効になりました。",
+        "信頼性の高いウィンドウ一覧のリアルタイム更新を開始できませんでした: {error}\n\nウィンドウイベント監視は無効になりました。",
     ),
     ("No matching windows", "一致するウィンドウがありません"),
     ("Settings", "設定"),
@@ -90,10 +90,10 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Replace Win+Tab", "Win+Tab を置き換える"),
     ("Type to search", "入力して検索"),
     ("Switch when Alt is released", "Alt を離したときに切り替え"),
-    ("Select on hover", "カーソルを合わせて選択"),
+    ("Select on hover", "ポインターを合わせて選択"),
     ("Automatic updates", "自動更新"),
     ("Text and icon size", "文字とアイコンのサイズ"),
-    ("Compact list", "コンパクト一覧"),
+    ("Compact list", "コンパクトな一覧"),
     ("Large icons", "大きいアイコン"),
     ("Number shortcuts", "数字ショートカット"),
     ("App names under titles", "タイトルの下にアプリ名を表示"),
@@ -109,7 +109,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Right-button + scroll switching",
-        "右クリック + スクロールで切り替え",
+        "右ボタン + スクロールで切り替え",
     ),
     (
         "Check for and install updates automatically.",
@@ -137,7 +137,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Open-source window switcher for Windows.",
-        "Windows 向けのオープンソース ウィンドウ スイッチャー。",
+        "Windows 向けのオープンソースなウィンドウ スイッチャー。",
     ),
     ("Version {version}", "バージョン {version}"),
     ("MIT License", "MIT ライセンス"),
@@ -156,7 +156,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Terminate\tF8", "プロセスを終了\tF8"),
     ("Run\tF9", "実行\tF9"),
     ("AltTabio updates", "AltTabio の更新"),
-    ("Hide details", "詳細を隠す"),
+    ("Hide details", "詳細を非表示"),
     (
         "AltTabio will restart when the update is ready.",
         "更新の準備ができ次第、AltTabio が再起動します。",
@@ -206,7 +206,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "{received} MB of {total} MB  ({percent}%)",
         "{received} MB / {total} MB  ({percent}%)",
     ),
-    ("Hide", "隠す"),
+    ("Hide", "非表示"),
     ("Verifying update…", "更新を検証しています…"),
     (
         "Checking the download before installing it.",
@@ -234,7 +234,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Restarting AltTabio…", "AltTabio を再起動しています…"),
     (
         "The update is ready. AltTabio will reopen shortly.",
-        "更新の準備が整いました。AltTabio はまもなく再起動します。",
+        "更新の準備が整いました。AltTabio はまもなく再び開きます。",
     ),
     ("Couldn’t check for updates", "更新を確認できませんでした"),
     (

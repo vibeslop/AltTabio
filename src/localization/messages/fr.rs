@@ -2,27 +2,27 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "Le démarrage automatique n’a pas été activé car des processus non élevés peuvent remplacer {path}. Déplacez d’abord AltTabio dans un dossier modifiable uniquement par les administrateurs.",
+        "Le démarrage automatique n’a pas été activé car des processus sans privilèges d’administrateur peuvent remplacer {path}. Déplacez d’abord AltTabio dans un dossier modifiable uniquement par les administrateurs.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
-        "Le chemin d’installation contient un point d’analyse : {path}. Utilisez un dossier protégé sans liens ni dossiers montés.",
+        "Le chemin d’installation contient un point d’analyse\u{00A0}: {path}. Utilisez un dossier protégé sans liens ni dossiers montés.",
     ),
     (
         "The new input-hook settings could not be activated. {error}",
-        "Impossible d’activer les nouveaux paramètres de capture d’entrée. {error}",
+        "Impossible d’activer les nouveaux paramètres de hooks d’entrée. {error}",
     ),
     (
         "The previous input hooks could not be restored. {error}",
-        "Impossible de restaurer les captures d’entrée précédentes. {error}",
+        "Impossible de restaurer les hooks d’entrée précédents. {error}",
     ),
     (
         "Settings rollback also failed: {error}",
-        "La restauration des paramètres a également échoué : {error}",
+        "La restauration des paramètres a également échoué\u{00A0}: {error}",
     ),
     (
         "Autostart rollback also failed: {error}",
-        "La restauration du démarrage automatique a également échoué : {error}",
+        "La restauration du démarrage automatique a également échoué\u{00A0}: {error}",
     ),
     (
         concat!("AltTabio\nVersion ", env!("CARGO_PKG_VERSION")),
@@ -31,17 +31,17 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Détails techniques"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Impossible de surveiller les événements de fenêtre : {error}\n\nLa mise à jour en direct et le suivi Bureau à distance restent désactivés jusqu’au redémarrage d’AltTabio.",
+        "Impossible de surveiller les événements de fenêtre\u{00A0}: {error}\n\nLa mise à jour en direct de la liste des fenêtres et le suivi du transfert d’entrée Bureau à distance restent désactivés jusqu’au redémarrage d’AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "Impossible de démarrer les mises à jour en direct de la liste des fenêtres : {error}\n\nLa surveillance des événements de fenêtre a été désactivée.",
+        "Impossible de démarrer les mises à jour fiables en direct de la liste des fenêtres\u{00A0}: {error}\n\nLa surveillance des événements de fenêtre a été désactivée.",
     ),
     ("No matching windows", "Aucune fenêtre correspondante"),
     ("Settings", "Paramètres"),
     ("AltTabio Settings", "Paramètres d’AltTabio"),
     ("General", "Général"),
-    ("Switching", "Bascule"),
+    ("Switching", "Basculement"),
     ("Appearance", "Apparence"),
     ("Display", "Affichage"),
     ("Experimental", "Expérimental"),
@@ -65,7 +65,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "Langue"),
     ("System", "Système"),
-    ("Auto", "Automatique"),
+    ("Auto", "Système"),
     ("Light", "Clair"),
     ("Dark", "Sombre"),
     ("Theme", "Thème"),
@@ -82,7 +82,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Mouse", "Souris"),
     ("Window list", "Liste des fenêtres"),
     ("Preview", "Aperçu"),
-    ("Start at sign-in", "Lancer à la connexion"),
+    ("Start at sign-in", "Démarrer à la connexion"),
     ("Replace Alt+Tab", "Remplacer Alt+Tab"),
     ("Replace Win+Tab", "Remplacer Win+Tab"),
     ("Type to search", "Taper pour rechercher"),
@@ -117,19 +117,19 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Find a window by typing while the switcher is open.",
-        "Tapez lorsque le sélecteur est ouvert pour filtrer.",
+        "Taper lorsque le sélecteur est ouvert pour rechercher.",
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Sélectionne une fenêtre au passage du pointeur.",
+        "Sélectionner une fenêtre au passage du pointeur.",
     ),
     (
         "Show the window where it sits on the desktop.",
-        "Affiche la fenêtre à sa place sur le bureau.",
+        "Afficher la fenêtre à sa place sur le bureau.",
     ),
     (
         "Hold RMB and scroll up or down to switch windows.",
-        "Maintenez le clic droit et faites défiler la molette.",
+        "Maintenir le bouton droit et faire défiler pour basculer.",
     ),
     (
         "In some applications, the switcher may open slowly or fail to open. May also interfere with context menus or mouse gestures.",
@@ -167,7 +167,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Restart AltTabio when you’re ready to finish the update.",
-        "Redémarrez AltTabio lorsque vous êtes prêt à terminer la mise à jour.",
+        "Redémarrez AltTabio dès que vous souhaitez terminer la mise à jour.",
     ),
     ("Checking for updates…", "Recherche de mises à jour…"),
     (
@@ -204,7 +204,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "{received} MB of {total} MB  ({percent}%)",
-        "{received} Mo sur {total} Mo  ({percent}%)",
+        "{received} Mo sur {total} Mo  ({percent}\u{00A0}%)",
     ),
     ("Hide", "Masquer"),
     ("Verifying update…", "Vérification de la mise à jour…"),
@@ -224,17 +224,17 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "Si vous choisissez Plus tard, AltTabio redémarrera pendant votre absence.",
+        "Si vous choisissez «\u{00A0}Plus tard\u{00A0}», AltTabio redémarrera pendant votre absence.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
         "Redémarrez AltTabio pour terminer l’installation. Vos paramètres seront conservés.",
     ),
-    ("Restart now", "Redémarrer"),
+    ("Restart now", "Redémarrer maintenant"),
     ("Restarting AltTabio…", "Redémarrage d’AltTabio…"),
     (
         "The update is ready. AltTabio will reopen shortly.",
-        "La mise à jour est prête. AltTabio va rouvrir dans un instant.",
+        "La mise à jour est prête. AltTabio va se rouvrir dans un instant.",
     ),
     (
         "Couldn’t check for updates",
@@ -270,7 +270,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Impossible de lire ou d’enregistrer les fichiers. Vérifiez l’espace disque et les permissions, puis réessayez.",
+        "Impossible de lire ou d’enregistrer les fichiers de mise à jour. Vérifiez l’espace disque et les autorisations du dossier, puis réessayez.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
@@ -302,7 +302,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "You’re using a local build",
-        "Vous utilisez une version locale",
+        "Vous utilisez une compilation locale",
     ),
     (
         "This copy doesn’t update itself from published releases.",
@@ -318,19 +318,19 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Could not read settings from {path}: {error}",
-        "Impossible de lire les paramètres depuis {path} : {error}",
+        "Impossible de lire les paramètres depuis {path}\u{00A0}: {error}",
     ),
     (
         "Could not save settings to {path}: {error}",
-        "Impossible d’enregistrer les paramètres dans {path} : {error}",
+        "Impossible d’enregistrer les paramètres dans {path}\u{00A0}: {error}",
     ),
     (
         "Could not open settings: {error}",
-        "Impossible d’ouvrir les paramètres : {error}",
+        "Impossible d’ouvrir les paramètres\u{00A0}: {error}",
     ),
     (
         "Could not select the Settings page: {error}",
-        "Impossible de sélectionner la page des paramètres : {error}",
+        "Impossible de sélectionner la page des paramètres\u{00A0}: {error}",
     ),
     (
         "Autostart status could not be read. {error}",
@@ -338,7 +338,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Could not update the tray icon. {error}",
-        "Impossible de mettre à jour l’icône de la barre d’état. {error}",
+        "Impossible de mettre à jour l’icône de la zone de notification. {error}",
     ),
     (
         "Could not update the overlay theme. {error}",

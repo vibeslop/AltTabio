@@ -2,11 +2,11 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "No se habilitó el inicio automático porque los procesos sin privilegios pueden reemplazar {path}. Mueva AltTabio primero a una carpeta modificable solo por administradores.",
+        "No se habilitó el inicio automático porque los procesos sin privilegios de administrador pueden reemplazar {path}. Mueva AltTabio primero a una carpeta modificable solo por administradores.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
-        "La ruta de instalación contiene un punto de análisis: {path}. Use una carpeta protegida sin vínculos ni carpetas montadas.",
+        "La ruta de instalación contiene un punto de repetición de análisis: {path}. Use una carpeta protegida sin vínculos ni carpetas montadas.",
     ),
     (
         "The new input-hook settings could not be activated. {error}",
@@ -31,11 +31,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Detalles técnicos"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "No se pudieron supervisar los eventos de ventana: {error}\n\nLas actualizaciones en tiempo real y el seguimiento de Escritorio remoto permanecerán desactivados hasta reiniciar AltTabio.",
+        "No se pudieron supervisar los eventos de ventana: {error}\n\nLas actualizaciones en tiempo real de la lista de ventanas y el seguimiento del paso de entrada de Escritorio remoto permanecerán desactivados hasta reiniciar AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "No se pudieron iniciar las actualizaciones en tiempo real de ventanas: {error}\n\nSe desactivó el supervisor de eventos de ventana.",
+        "No se pudieron iniciar actualizaciones fiables en tiempo real de la lista de ventanas: {error}\n\nSe desactivó el supervisor de eventos de ventana.",
     ),
     ("No matching windows", "No hay ventanas coincidentes"),
     ("Settings", "Configuración"),
@@ -68,7 +68,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "Idioma"),
     ("System", "Sistema"),
-    ("Auto", "Automático"),
+    ("Auto", "Sistema"),
     ("Light", "Claro"),
     ("Dark", "Oscuro"),
     ("Theme", "Tema"),
@@ -85,7 +85,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Mouse", "Ratón"),
     ("Window list", "Lista de ventanas"),
     ("Preview", "Vista previa"),
-    ("Start at sign-in", "Iniciar al iniciar sesión"),
+    ("Start at sign-in", "Abrir al iniciar sesión"),
     ("Replace Alt+Tab", "Reemplazar Alt+Tab"),
     ("Replace Win+Tab", "Reemplazar Win+Tab"),
     ("Type to search", "Escribir para buscar"),
@@ -117,23 +117,23 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Find a window by typing while the switcher is open.",
-        "Escriba con el selector abierto para buscar.",
+        "Escribir con el selector abierto para buscar.",
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Selecciona una ventana al pasar el cursor.",
+        "Seleccionar una ventana al pasar el cursor.",
     ),
     (
         "Show the window where it sits on the desktop.",
-        "Muestra la ventana en su lugar del escritorio.",
+        "Mostrar la ventana en su lugar del escritorio.",
     ),
     (
         "Hold RMB and scroll up or down to switch windows.",
-        "Mantenga el botón derecho y gire la rueda.",
+        "Mantener el botón derecho y girar la rueda para cambiar.",
     ),
     (
         "In some applications, the switcher may open slowly or fail to open. May also interfere with context menus or mouse gestures.",
-        "En algunas aplicaciones el selector puede abrirse lento o no abrirse. También puede interferir con menús contextuales o gestos del ratón.",
+        "En algunas aplicaciones el selector puede abrirse lentamente o no abrirse. También puede interferir con menús contextuales o gestos del ratón.",
     ),
     (
         "Open-source window switcher for Windows.",
@@ -210,7 +210,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Verifying update…", "Verificando actualización…"),
     (
         "Checking the download before installing it.",
-        "Comprobando la descarga antes de instalarla.",
+        "Verificando la descarga antes de instalarla.",
     ),
     ("Preparing update…", "Preparando actualización…"),
     (
@@ -227,7 +227,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "Si elige Más tarde, AltTabio se reiniciará cuando esté ausente.",
+        "Si elige «Más tarde», AltTabio se reiniciará cuando esté ausente.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
@@ -270,7 +270,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Hubo un problema al leer o guardar los archivos. Compruebe el espacio en disco y los permisos e inténtelo de nuevo.",
+        "Hubo un problema al leer o guardar los archivos de actualización. Compruebe el espacio en disco y los permisos de la carpeta e inténtelo de nuevo.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",

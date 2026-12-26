@@ -351,6 +351,42 @@ mod tests {
                 assert!(!view.note.contains("{version}"));
             }
         }
+        for language in Language::ALL
+            .into_iter()
+            .filter(|language| *language != Language::System)
+        {
+            preview.set(language);
+            assert_ne!(
+                Status::Checking.view("1.3.0", true, false).title,
+                Status::Verifying.view("1.3.0", true, false).title,
+                "{language:?} Checking and Verifying titles must differ"
+            );
+            assert_ne!(
+                Status::Failed {
+                    stage: None,
+                    detail: String::new(),
+                }
+                .view("1.3.0", true, false)
+                .title,
+                Status::Failed {
+                    stage: Some(Stage::Verify),
+                    detail: String::new(),
+                }
+                .view("1.3.0", true, false)
+                .title,
+                "{language:?} Check-failure and Verify-failure titles must differ"
+            );
+            for label in PRIMARY_ACTION_LABELS
+                .iter()
+                .chain(CLOSE_ACTION_LABELS.iter())
+            {
+                let translated = tr(label);
+                assert!(
+                    !translated.contains('&'),
+                    "{language:?} native push-button label contains Win32 mnemonic prefix '&': {translated}"
+                );
+            }
+        }
     }
 
     fn update() -> Update {

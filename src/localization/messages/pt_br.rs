@@ -2,7 +2,7 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "A inicialização automática não foi ativada porque processos sem elevação podem substituir {path}. Mova o AltTabio primeiro para uma pasta gravável apenas por administradores.",
+        "A inicialização automática não foi ativada porque processos sem privilégios de administrador podem substituir {path}. Mova o AltTabio primeiro para uma pasta gravável apenas por administradores.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
@@ -10,11 +10,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The new input-hook settings could not be activated. {error}",
-        "Não foi possível ativar as novas configurações de captura de entrada. {error}",
+        "Não foi possível ativar as novas configurações dos hooks de entrada. {error}",
     ),
     (
         "The previous input hooks could not be restored. {error}",
-        "Não foi possível restaurar as capturas de entrada anteriores. {error}",
+        "Não foi possível restaurar os hooks de entrada anteriores. {error}",
     ),
     (
         "Settings rollback also failed: {error}",
@@ -31,11 +31,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Detalhes técnicos"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Não foi possível monitorar eventos de janela: {error}\n\nAs atualizações em tempo real e o rastreamento de Área de Trabalho Remota ficarão desativados até reiniciar o AltTabio.",
+        "Não foi possível monitorar eventos de janela: {error}\n\nAs atualizações em tempo real da lista de janelas e o rastreamento da passagem de entrada da Área de Trabalho Remota ficarão desativados até reiniciar o AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "Não foi possível iniciar atualizações em tempo real da lista de janelas: {error}\n\nO monitor de eventos de janela foi desativado.",
+        "Não foi possível iniciar atualizações confiáveis em tempo real da lista de janelas: {error}\n\nO monitor de eventos de janela foi desativado.",
     ),
     ("No matching windows", "Nenhuma janela correspondente"),
     ("Settings", "Configurações"),
@@ -68,7 +68,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "Idioma"),
     ("System", "Sistema"),
-    ("Auto", "Automático"),
+    ("Auto", "Sistema"),
     ("Light", "Claro"),
     ("Dark", "Escuro"),
     ("Theme", "Tema"),
@@ -84,7 +84,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Keyboard", "Teclado"),
     ("Mouse", "Mouse"),
     ("Window list", "Lista de janelas"),
-    ("Preview", "Pré-visualização"),
+    ("Preview", "Prévia"),
     ("Start at sign-in", "Iniciar ao entrar"),
     ("Replace Alt+Tab", "Substituir Alt+Tab"),
     ("Replace Win+Tab", "Substituir Win+Tab"),
@@ -98,7 +98,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Number shortcuts", "Atalhos numéricos"),
     ("App names under titles", "Nome do app sob o título"),
     ("Visible borders", "Bordas visíveis"),
-    ("Live window preview", "Prévia da janela ao vivo"),
+    ("Live window preview", "Prévia da janela em tempo real"),
     (
         "Preview in desktop position",
         "Prévia na posição da área de trabalho",
@@ -109,7 +109,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Right-button + scroll switching",
-        "Alternar com botão direito + roda",
+        "Alternar com botão direito + rolagem",
     ),
     (
         "Check for and install updates automatically.",
@@ -117,19 +117,19 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Find a window by typing while the switcher is open.",
-        "Digite com o alternador aberto para buscar.",
+        "Digitar com o alternador aberto para pesquisar.",
     ),
     (
         "Select a window when the pointer moves over it.",
-        "Seleciona a janela ao passar o ponteiro.",
+        "Selecionar a janela ao passar o ponteiro.",
     ),
     (
         "Show the window where it sits on the desktop.",
-        "Mostra a janela onde ela está na área de trabalho.",
+        "Mostrar a janela onde ela está na área de trabalho.",
     ),
     (
         "Hold RMB and scroll up or down to switch windows.",
-        "Segure o botão direito e role para alternar.",
+        "Segurar o botão direito e rolar para alternar.",
     ),
     (
         "In some applications, the switcher may open slowly or fail to open. May also interfere with context menus or mouse gestures.",
@@ -169,13 +169,13 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Restart AltTabio when you’re ready to finish the update.",
         "Reinicie o AltTabio quando quiser concluir a atualização.",
     ),
-    ("Checking for updates…", "Verificando atualizações…"),
+    ("Checking for updates…", "Procurando atualizações…"),
     (
         "Looking for a newer version of AltTabio.",
         "Procurando uma versão mais recente do AltTabio.",
     ),
     ("Installed version {version}", "Versão instalada {version}"),
-    ("You’re up to date", "Você está atualizado"),
+    ("You’re up to date", "O AltTabio está atualizado"),
     (
         "AltTabio {version} is the latest version.",
         "AltTabio {version} é a versão mais recente.",
@@ -227,7 +227,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "Se escolher Depois, o AltTabio reiniciará quando você estiver ausente.",
+        "Se escolher “Depois”, o AltTabio reiniciará quando você estiver ausente.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
@@ -241,7 +241,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Couldn’t check for updates",
-        "Não foi possível verificar atualizações",
+        "Não foi possível procurar atualizações",
     ),
     (
         "Couldn’t download update",
@@ -273,7 +273,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Houve um problema ao ler ou salvar os arquivos. Verifique o espaço em disco e as permissões e tente novamente.",
+        "Houve um problema ao ler ou salvar os arquivos de atualização. Verifique o espaço em disco e as permissões da pasta e tente novamente.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
@@ -284,9 +284,9 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Você ainda está na versão {version}.",
     ),
     ("Try again", "Tentar novamente"),
-    ("Retry and restart", "Tentar de novo e reiniciar"),
+    ("Retry and restart", "Tentar novamente e reiniciar"),
     ("View releases", "Ver versões"),
-    ("Retry restart", "Tentar reiniciar"),
+    ("Retry restart", "Tentar reiniciar novamente"),
     (
         "Can’t install this update",
         "Não é possível instalar esta atualização",
@@ -341,7 +341,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Could not update the tray icon. {error}",
-        "Não foi possível atualizar o ícone da bandeja. {error}",
+        "Não foi possível atualizar o ícone na área de notificação. {error}",
     ),
     (
         "Could not update the overlay theme. {error}",

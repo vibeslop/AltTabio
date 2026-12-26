@@ -28,6 +28,7 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
     {
         preview.set(language);
         for status in [
+            Status::Checking,
             Status::Current(std::time::SystemTime::now()),
             Status::Available(Update {
                 version,
@@ -37,7 +38,10 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
                 received: 50,
                 total: 100,
             },
+            Status::Verifying,
+            Status::Preparing,
             Status::Ready(version),
+            Status::Restarting,
             Status::Failed {
                 stage: None,
                 detail: "Settings".into(),
@@ -47,7 +51,19 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
                 detail: "Settings".into(),
             },
             Status::Failed {
+                stage: Some(Stage::Verify),
+                detail: "Settings".into(),
+            },
+            Status::Failed {
+                stage: Some(Stage::Extract),
+                detail: "Settings".into(),
+            },
+            Status::Failed {
                 stage: Some(Stage::Prepare),
+                detail: "Settings".into(),
+            },
+            Status::Blocked {
+                version,
                 detail: "Settings".into(),
             },
             Status::LocalBuild,
@@ -61,9 +77,23 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
                 String::from_utf16_lossy(&detail[..usize::try_from(count).unwrap_or_default()]),
                 view.detail
             );
-            for dpi in [96, 144, 192] {
+            for dpi in [96, 120, 144, 168, 192] {
                 window.dpi = dpi;
                 window.layout()?;
+                let mut heading_bounds = RECT::default();
+                // SAFETY: controls[0] is the owned single-line heading static control.
+                unsafe {
+                    GetWindowRect(window.controls[0], &raw mut heading_bounds)?;
+                }
+                let heading_size =
+                    crate::native_drawing::measure_text(dc.0, &view.title, window.fonts[0].0)?;
+                assert!(
+                    heading_size.cx <= heading_bounds.right - heading_bounds.left,
+                    "{language:?} heading at {dpi}: {} ({} > {})",
+                    view.title,
+                    heading_size.cx,
+                    heading_bounds.right - heading_bounds.left
+                );
                 for (index, text) in [
                     (5, view.primary.map_or("", |(label, _)| label)),
                     (6, view.close),
@@ -76,7 +106,10 @@ fn translated_update_actions_fit_without_losing_restart_wording() -> Result<()> 
                     let size = crate::native_drawing::measure_text(dc.0, text, window.fonts[1].0)?;
                     assert!(
                         size.cx + scale(12, dpi) <= bounds.right - bounds.left,
-                        "{language:?} at {dpi}: {text}"
+                        "{language:?} at {dpi}: {text} ({} + {} > {})",
+                        size.cx,
+                        scale(12, dpi),
+                        bounds.right - bounds.left
                     );
                 }
             }

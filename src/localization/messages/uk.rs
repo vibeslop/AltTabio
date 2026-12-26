@@ -6,7 +6,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
-        "Шлях встановлення містить точку повторної обробки: {path}. Використовуйте захищену папку без посилань і підключених папок.",
+        "Шлях встановлення містить точку повторного аналізу: {path}. Використовуйте захищену папку без посилань і підключених папок.",
     ),
     (
         "The new input-hook settings could not be activated. {error}",
@@ -31,7 +31,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Технічні подробиці"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Не вдалося відстежувати події вікон: {error}\n\nОновлення списку вікон у реальному часі та відстеження Віддаленого робочого столу вимкнено до перезапуску AltTabio.",
+        "Не вдалося відстежувати події вікон: {error}\n\nОновлення списку вікон у реальному часі та відстеження передавання вводу до Віддаленого робочого столу вимкнено до перезапуску AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
@@ -98,7 +98,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Number shortcuts", "Вибір цифрами"),
     ("App names under titles", "Назви програм під заголовками"),
     ("Visible borders", "Видимі межі"),
-    ("Live window preview", "Живий перегляд вікон"),
+    ("Live window preview", "Перегляд вікон у реальному часі"),
     (
         "Preview in desktop position",
         "Перегляд у позиції на робочому столі",
@@ -113,7 +113,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Check for and install updates automatically.",
-        "Автоматично перевіряти й встановлювати оновлення.",
+        "Автоматично перевіряти та встановлювати оновлення.",
     ),
     (
         "Find a window by typing while the switcher is open.",
@@ -188,7 +188,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Check again", "Перевірити знову"),
     (
         "AltTabio {version} is available",
-        "Доступна AltTabio {version}",
+        "Доступна версія AltTabio {version}",
     ),
     (
         "You have version {version}. Installing this update will restart AltTabio.",
@@ -210,7 +210,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "{received} МБ із {total} МБ  ({percent}%)",
     ),
     ("Hide", "Сховати"),
-    ("Verifying update…", "Перевірка оновлення…"),
+    ("Verifying update…", "Перевірка цілісності…"),
     (
         "Checking the download before installing it.",
         "Перевірка завантажених файлів перед встановленням.",
@@ -236,7 +236,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Restart AltTabio to finish installing it. Your settings will be kept.",
         "Перезапустіть AltTabio для завершення встановлення. Ваші налаштування збережуться.",
     ),
-    ("Restart now", "Перезапустити"),
+    ("Restart now", "Перезапустити зараз"),
     ("Restarting AltTabio…", "Перезапуск AltTabio…"),
     (
         "The update is ready. AltTabio will reopen shortly.",
@@ -252,7 +252,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Couldn’t verify the update",
-        "Не вдалося перевірити оновлення",
+        "Не вдалося підтвердити оновлення",
     ),
     (
         "Couldn’t prepare the update",
@@ -276,11 +276,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Не вдалося прочитати або зберегти файли оновлення. Перевірте вільне місце та права доступу й спробуйте ще раз.",
+        "Не вдалося прочитати або зберегти файли оновлення. Перевірте вільне місце та права доступу до папки й спробуйте ще раз.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
-        "AltTabio не вдалося підготувати перезапуск. Спробуйте ще раз.",
+        "Не вдалося підготувати перезапуск AltTabio. Спробуйте ще раз.",
     ),
     (
         "You’re still on version {version}.",
@@ -296,11 +296,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio {version} is available, but this folder allows other apps to replace AltTabio.",
-        "Доступна AltTabio {version}, але ця папка дозволяє іншим програмам замінювати AltTabio.",
+        "Доступна версія AltTabio {version}, але ця папка дозволяє іншим програмам замінювати AltTabio.",
     ),
     (
         "AltTabio {version} is available, but the installation folder could not be checked.",
-        "Доступна AltTabio {version}, але не вдалося перевірити папку встановлення.",
+        "Доступна версія AltTabio {version}, але не вдалося перевірити папку встановлення.",
     ),
     (
         "Install the release in a folder only administrators can change.",
@@ -320,7 +320,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio could not complete this action.",
-        "AltTabio не вдалося виконати цю дію.",
+        "Не вдалося виконати цю дію в AltTabio.",
     ),
     (
         "Could not read settings from {path}: {error}",

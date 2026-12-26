@@ -14,7 +14,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "The previous input hooks could not be restored. {error}",
-        "無法還原原本的輸入攔截設定。{error}",
+        "無法還原原本的輸入攔截器。{error}",
     ),
     (
         "Settings rollback also failed: {error}",
@@ -78,12 +78,12 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Replace Win+Tab", "取代 Win+Tab"),
     ("Type to search", "輸入以搜尋"),
     ("Switch when Alt is released", "放開 Alt 時切換"),
-    ("Select on hover", "游標懸停時選取"),
+    ("Select on hover", "游標停留時選取"),
     ("Automatic updates", "自動更新"),
     ("Text and icon size", "文字與圖示大小"),
     ("Compact list", "精簡清單"),
     ("Large icons", "大圖示"),
-    ("Number shortcuts", "數字快捷鍵"),
+    ("Number shortcuts", "數字快速鍵"),
     ("App names under titles", "在標題下方顯示應用程式名稱"),
     ("Visible borders", "顯示邊框"),
     ("Live window preview", "即時視窗預覽"),

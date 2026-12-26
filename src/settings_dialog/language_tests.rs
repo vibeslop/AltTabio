@@ -127,6 +127,104 @@ fn language_preview_preserves_drafts_and_cancel_restores_the_ui_language() -> Re
     Ok(())
 }
 
+fn assert_language_fits_layout(
+    dc: windows::Win32::Graphics::Gdi::HDC,
+    state: &DialogState,
+    language: Language,
+    dpi: u32,
+) -> Result<()> {
+    let Some(fonts) = state.fonts.as_ref() else {
+        panic!("test dialog fonts");
+    };
+    let layout = state.layout();
+    let sidebar_title = Control::SidebarTitle;
+    let title_size =
+        crate::native_drawing::measure_text(dc, sidebar_title.text(), fonts.of(sidebar_title))?;
+    let title_width = sidebar_title.rect(&layout).width;
+    assert!(
+        title_size.cx <= title_width,
+        "{language:?} sidebar title ({}) at {dpi}: {} > {title_width}",
+        sidebar_title.text(),
+        title_size.cx
+    );
+    for category in Category::visible() {
+        let size = crate::native_drawing::measure_text(dc, category.title(), fonts.strong.0)?;
+        let rect = Control::Navigation(category).rect(&layout);
+        assert!(
+            size.cx <= rect.width - scale(48, dpi),
+            "{language:?} {category:?} at {dpi}: {} > {}",
+            size.cx,
+            rect.width - scale(48, dpi)
+        );
+        if !category.intro().is_empty() {
+            let intro_size = crate::native_drawing::measure_text(
+                dc,
+                category.intro(),
+                fonts.of(Control::PageIntro),
+            )?;
+            let intro_width = Control::PageIntro.rect(&layout).width;
+            assert!(
+                intro_size.cx <= intro_width,
+                "{language:?} {category:?} intro ({}) at {dpi}: {} > {intro_width}",
+                category.intro(),
+                intro_size.cx
+            );
+        }
+    }
+    for selector in Selector::ALL {
+        let closed_available = match selector {
+            Selector::Language | Selector::ListScale => scale(SELECTOR_WIDTH - 46, dpi),
+            Selector::Icon => scale(SELECTOR_WIDTH - 74, dpi),
+            Selector::Theme => scale(SELECTOR_WIDTH - 86, dpi),
+        };
+        for entry in selector.entries() {
+            let size = crate::native_drawing::measure_text(dc, entry, fonts.body.0)?;
+            assert!(
+                size.cx <= closed_available,
+                "{language:?} {selector:?} entry ({entry}) at {dpi}: {} > {closed_available}",
+                size.cx
+            );
+        }
+        let label = Control::Label(selector);
+        let size = crate::native_drawing::measure_text(dc, label.text(), fonts.body.0)?;
+        let available = label.rect(&layout).width;
+        assert!(
+            size.cx <= available,
+            "{language:?} selector {selector:?} at {dpi}: {} > {available}",
+            size.cx
+        );
+    }
+    for button in [DialogButton::Ok, DialogButton::Cancel] {
+        let control = Control::Button(button);
+        let size = crate::native_drawing::measure_text(dc, control.text(), fonts.button.0)?;
+        let available = control.rect(&layout).width - scale(12, dpi);
+        assert!(
+            size.cx <= available,
+            "{language:?} button {button:?} ({}) at {dpi}: {} > {available}",
+            control.text(),
+            size.cx
+        );
+    }
+    for option in SettingOption::ALL {
+        let available = Control::Checkbox(option).rect(&layout).width - scale(52, dpi);
+        for (text, font) in [
+            (option.label(), fonts.body.0),
+            (option.help(), fonts.help.0),
+        ] {
+            if text.is_empty() {
+                continue;
+            }
+            let size = crate::native_drawing::measure_text(dc, text, font)?;
+            assert!(
+                size.cx <= available,
+                "{language:?} at {dpi}: {text}, {} > {available}",
+                size.cx
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
     let dialog = dialog()?;
@@ -136,7 +234,7 @@ fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
         .into_iter()
         .filter(|language| *language != Language::System)
         .collect();
-    for dpi in [BASE_DPI, 144, 192] {
+    for dpi in [BASE_DPI, 120, 144, 168, 192] {
         host.state_mut()?.update_dpi(dpi)?;
         resize_client(&dialog, Size::new(640, 420).scaled(dpi))?;
         for &language in &explicit_languages {
@@ -151,73 +249,7 @@ fn translated_navigation_and_language_choices_fit_native_fonts() -> Result<()> {
             }
             host.state_mut()?.apply_selected_language()?;
             let state = host.state_mut()?;
-            let Some(fonts) = state.fonts.as_ref() else {
-                panic!("test dialog fonts");
-            };
-            for category in Category::visible() {
-                let size = crate::native_drawing::measure_text(
-                    image.dc,
-                    category.title(),
-                    fonts.strong.0,
-                )?;
-                let rect = Control::Navigation(category).rect(&state.layout());
-                assert!(
-                    size.cx <= rect.width - scale(48, dpi),
-                    "{language:?} {category:?} at {dpi}: {} > {}",
-                    size.cx,
-                    rect.width - scale(48, dpi)
-                );
-            }
-            for entry in Selector::Language.entries() {
-                let size = crate::native_drawing::measure_text(image.dc, entry, fonts.body.0)?;
-                assert!(
-                    size.cx <= scale(SELECTOR_WIDTH - 32, dpi),
-                    "{language:?}: {entry} ({} > {})",
-                    size.cx,
-                    scale(SELECTOR_WIDTH - 32, dpi)
-                );
-            }
-            for selector in Selector::ALL {
-                let label = Control::Label(selector);
-                let size =
-                    crate::native_drawing::measure_text(image.dc, label.text(), fonts.body.0)?;
-                let available = label.rect(&state.layout()).width;
-                assert!(
-                    size.cx <= available,
-                    "{language:?} selector {selector:?} at {dpi}: {} > {available}",
-                    size.cx
-                );
-            }
-            for button in [DialogButton::Ok, DialogButton::Cancel] {
-                let control = Control::Button(button);
-                let size =
-                    crate::native_drawing::measure_text(image.dc, control.text(), fonts.button.0)?;
-                let available = control.rect(&state.layout()).width - scale(12, dpi);
-                assert!(
-                    size.cx <= available,
-                    "{language:?} button {button:?} ({}) at {dpi}: {} > {available}",
-                    control.text(),
-                    size.cx
-                );
-            }
-            for option in SettingOption::ALL {
-                let available =
-                    Control::Checkbox(option).rect(&state.layout()).width - scale(52, dpi);
-                for (text, font) in [
-                    (option.label(), fonts.body.0),
-                    (option.help(), fonts.help.0),
-                ] {
-                    if text.is_empty() {
-                        continue;
-                    }
-                    let size = crate::native_drawing::measure_text(image.dc, text, font)?;
-                    assert!(
-                        size.cx <= available,
-                        "{language:?} at {dpi}: {text}, {} > {available}",
-                        size.cx
-                    );
-                }
-            }
+            assert_language_fits_layout(image.dc, &state, language, dpi)?;
         }
     }
     host.state_mut()?.accept();

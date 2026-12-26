@@ -2,7 +2,7 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "관리자 권한이 없는 프로세스가 {path}을(를) 바꿀 수 있어 자동 시작을 켜지 못했습니다. 먼저 AltTabio를 관리자만 수정할 수 있는 폴더로 옮기세요.",
+        "관리자 권한이 없는 프로세스가 {path} 파일을 대체할 수 있어 자동 시작을 켜지 못했습니다. 먼저 AltTabio를 관리자만 수정할 수 있는 폴더로 옮기세요.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
@@ -44,7 +44,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Switching", "전환"),
     ("Appearance", "모양"),
     ("Display", "디스플레이"),
-    ("Experimental", "실험실"),
+    ("Experimental", "실험적 기능"),
     ("About", "정보"),
     ("Startup, language, and updates.", "시작, 언어 및 업데이트."),
     (
@@ -169,7 +169,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("You’re up to date", "최신 버전입니다"),
     (
         "AltTabio {version} is the latest version.",
-        "AltTabio {version}은(는) 최신 버전입니다.",
+        "AltTabio {version} 버전은 최신 버전입니다.",
     ),
     ("Checked just now", "방금 확인함"),
     ("Checked {minutes} min ago", "{minutes}분 전에 확인함"),
@@ -195,7 +195,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "{received} MB / {total} MB  ({percent}%)",
     ),
     ("Hide", "숨기기"),
-    ("Verifying update…", "업데이트 확인 중…"),
+    ("Verifying update…", "업데이트 검증 중…"),
     (
         "Checking the download before installing it.",
         "설치 전에 다운로드한 파일을 검증하고 있습니다.",
@@ -212,7 +212,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "나중에를 선택하면 자리를 비울 때 AltTabio가 다시 시작됩니다.",
+        "‘나중에’를 선택하면 자리를 비울 때 AltTabio가 다시 시작됩니다.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
@@ -266,10 +266,10 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "You’re still on version {version}.",
-        "계속 버전 {version}을(를) 사용 중입니다.",
+        "계속 {version} 버전을 사용 중입니다.",
     ),
     ("Try again", "다시 시도"),
-    ("Retry and restart", "다시 시도 후 재시작"),
+    ("Retry and restart", "다시 시도 후 다시 시작"),
     ("View releases", "릴리스 보기"),
     ("Retry restart", "다시 시작 재시도"),
     (
@@ -278,11 +278,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio {version} is available, but this folder allows other apps to replace AltTabio.",
-        "AltTabio {version}을(를) 사용할 수 있지만 이 폴더에서는 다른 앱이 AltTabio를 바꿀 수 있습니다.",
+        "AltTabio {version} 버전을 사용할 수 있지만 이 폴더에서는 다른 앱이 AltTabio를 대체할 수 있습니다.",
     ),
     (
         "AltTabio {version} is available, but the installation folder could not be checked.",
-        "AltTabio {version}을(를) 사용할 수 있지만 설치 폴더를 확인할 수 없었습니다.",
+        "AltTabio {version} 버전을 사용할 수 있지만 설치 폴더를 확인할 수 없었습니다.",
     ),
     (
         "Install the release in a folder only administrators can change.",

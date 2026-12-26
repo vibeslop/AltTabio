@@ -2,7 +2,7 @@
 pub(super) const ENTRIES: &[(&str, &str)] = &[
     (
         "Autostart was not enabled because non-elevated processes can replace {path}. Move AltTabio to an administrator-writable-only folder first.",
-        "L’avvio automatico non è stato attivato perché processi non elevati possono sostituire {path}. Sposta prima AltTabio in una cartella modificabile solo dagli amministratori.",
+        "L’avvio automatico non è stato attivato perché processi senza privilegi di amministratore possono sostituire {path}. Sposta prima AltTabio in una cartella modificabile solo dagli amministratori.",
     ),
     (
         "The installation path contains a reparse point: {path}. Use a protected folder without links or mounted folders.",
@@ -31,11 +31,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Technical details", "Dettagli tecnici"),
     (
         "Could not watch window events: {error}\n\nLive window-list updates and Remote Desktop passthrough tracking are disabled until AltTabio is restarted.",
-        "Impossibile monitorare gli eventi finestra: {error}\n\nGli aggiornamenti in tempo reale e il tracciamento Desktop remoto sono disattivati fino al riavvio di AltTabio.",
+        "Impossibile monitorare gli eventi finestra: {error}\n\nGli aggiornamenti in tempo reale dell’elenco finestre e il rilevamento dell’inoltro per Desktop remoto sono disattivati fino al riavvio di AltTabio.",
     ),
     (
         "Could not start reliable live window-list updates: {error}\n\nThe window event watcher has been disabled.",
-        "Impossibile avviare aggiornamenti affidabili della lista finestre: {error}\n\nIl monitoraggio degli eventi finestra è stato disattivato.",
+        "Impossibile avviare aggiornamenti affidabili in tempo reale dell’elenco finestre: {error}\n\nIl monitoraggio degli eventi finestra è stato disattivato.",
     ),
     ("No matching windows", "Nessuna finestra corrispondente"),
     ("Settings", "Impostazioni"),
@@ -68,7 +68,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Language", "Lingua"),
     ("System", "Sistema"),
-    ("Auto", "Automatico"),
+    ("Auto", "Sistema"),
     ("Light", "Chiaro"),
     ("Dark", "Scuro"),
     ("Theme", "Tema"),
@@ -98,7 +98,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Number shortcuts", "Scorciatoie numeriche"),
     ("App names under titles", "Nome dell’app sotto il titolo"),
     ("Visible borders", "Bordi visibili"),
-    ("Live window preview", "Anteprima finestra dal vivo"),
+    ("Live window preview", "Anteprima finestra in tempo reale"),
     (
         "Preview in desktop position",
         "Anteprima nella posizione sul desktop",
@@ -129,7 +129,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Hold RMB and scroll up or down to switch windows.",
-        "Tieni premuto il tasto destro e scorri la rotellina.",
+        "Tieni premuto il tasto destro e scorri per cambiare.",
     ),
     (
         "In some applications, the switcher may open slowly or fail to open. May also interfere with context menus or mouse gestures.",
@@ -222,7 +222,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Update ready to install",
-        "Aggiornamento pronto per l’installazione",
+        "Aggiornamento pronto da installare",
     ),
     (
         "AltTabio {version} has been downloaded and verified.",
@@ -230,7 +230,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
-        "Se scegli Più tardi, AltTabio si riavvierà quando non usi il PC.",
+        "Se scegli «Più tardi», AltTabio si riavvierà quando non usi il PC.",
     ),
     (
         "Restart AltTabio to finish installing it. Your settings will be kept.",
@@ -276,7 +276,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "There was a problem reading or saving the update files. Check disk space and folder permissions, then try again.",
-        "Problema durante la lettura o il salvataggio dei file. Verifica spazio su disco e permessi, poi riprova.",
+        "Problema durante la lettura o il salvataggio dei file di aggiornamento. Verifica spazio su disco e permessi della cartella, poi riprova.",
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
@@ -288,8 +288,8 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     ("Try again", "Riprova"),
     ("Retry and restart", "Riprova e riavvia"),
-    ("View releases", "Mostra rilasci"),
-    ("Retry restart", "Riprova riavvio"),
+    ("View releases", "Mostra versioni"),
+    ("Retry restart", "Riprova il riavvio"),
     (
         "Can’t install this update",
         "Impossibile installare l’aggiornamento",
@@ -304,16 +304,16 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Install the release in a folder only administrators can change.",
-        "Installa il rilascio in una cartella modificabile solo dagli amministratori.",
+        "Installa la versione in una cartella modificabile solo dagli amministratori.",
     ),
     ("You’re using a local build", "Stai usando una build locale"),
     (
         "This copy doesn’t update itself from published releases.",
-        "Questa copia non si aggiorna automaticamente dai rilasci pubblicati.",
+        "Questa copia non si aggiorna automaticamente dalle versioni pubblicate.",
     ),
     (
         "Install a published release to use automatic updates.",
-        "Installa un rilascio pubblicato per usare gli aggiornamenti automatici.",
+        "Installa una versione pubblicata per usare gli aggiornamenti automatici.",
     ),
     (
         "AltTabio could not complete this action.",
@@ -341,7 +341,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Could not update the tray icon. {error}",
-        "Impossibile aggiornare l’icona nella barra di sistema. {error}",
+        "Impossibile aggiornare l’icona nell’area di notifica. {error}",
     ),
     (
         "Could not update the overlay theme. {error}",

@@ -14,8 +14,8 @@ The `[General]` INI key `Language` accepts `System`, `en`, `de`, `es`, `fr`, `it
 Missing or unknown values select System. System examines the operating system's ordered
 preferred UI languages and uses the first supported language, then English. Simplified Chinese
 (`zh-Hans`, `zh-CN`, `zh-SG`, `zh`) and Traditional Chinese (`zh-Hant`, `zh-TW`, `zh-HK`,
-`zh-MO`) are matched separately by script and region subtags. Explicit language names in the
-picker always use their own language.
+`zh-MO`) are matched separately by script and region subtags, while all `pt` tags map to
+`pt-BR`. Explicit language names in the picker always use their own language.
 
 The Settings dialog previews the selected language. Saving commits it after the settings file
 is written. Closing or cancelling restores the previous language.

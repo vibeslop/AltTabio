@@ -187,14 +187,11 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "AltTabio {version} — последняя версия.",
     ),
     ("Checked just now", "Только что проверено"),
-    (
-        "Checked {minutes} min ago",
-        "Проверено {minutes} мин. назад",
-    ),
+    ("Checked {minutes} min ago", "Проверено {minutes} мин назад"),
     ("Check again", "Проверить снова"),
     (
         "AltTabio {version} is available",
-        "Доступна AltTabio {version}",
+        "Доступна версия AltTabio {version}",
     ),
     (
         "You have version {version}. Installing this update will restart AltTabio.",
@@ -213,7 +210,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "{received} МБ из {total} МБ  ({percent}%)",
     ),
     ("Hide", "Скрыть"),
-    ("Verifying update…", "Проверка обновления…"),
+    ("Verifying update…", "Проверка подлинности…"),
     (
         "Checking the download before installing it.",
         "Проверка загруженных файлов перед установкой.",
@@ -226,7 +223,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Update ready to install", "Обновление готово к установке"),
     (
         "AltTabio {version} has been downloaded and verified.",
-        "AltTabio {version} загружена и проверена.",
+        "Версия AltTabio {version} загружена и проверена.",
     ),
     (
         "If you choose Later, AltTabio will restart when you’re away.",
@@ -236,7 +233,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
         "Restart AltTabio to finish installing it. Your settings will be kept.",
         "Перезапустите AltTabio для завершения установки. Ваши настройки сохранятся.",
     ),
-    ("Restart now", "Перезапустить"),
+    ("Restart now", "Перезапустить сейчас"),
     ("Restarting AltTabio…", "Перезапуск AltTabio…"),
     (
         "The update is ready. AltTabio will reopen shortly.",
@@ -252,7 +249,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "Couldn’t verify the update",
-        "Не удалось проверить обновление",
+        "Не удалось подтвердить обновление",
     ),
     (
         "Couldn’t prepare the update",
@@ -280,7 +277,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio couldn’t prepare the restart. You can try again.",
-        "AltTabio не удалось подготовить перезапуск. Повторите попытку.",
+        "Не удалось подготовить перезапуск AltTabio. Повторите попытку.",
     ),
     (
         "You’re still on version {version}.",
@@ -292,15 +289,15 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ("Retry restart", "Повторить перезапуск"),
     (
         "Can’t install this update",
-        "Не удалось установить обновление",
+        "Невозможно установить обновление",
     ),
     (
         "AltTabio {version} is available, but this folder allows other apps to replace AltTabio.",
-        "Доступна AltTabio {version}, но эта папка позволяет другим приложениям заменять AltTabio.",
+        "Доступна версия AltTabio {version}, но эта папка позволяет другим приложениям заменять AltTabio.",
     ),
     (
         "AltTabio {version} is available, but the installation folder could not be checked.",
-        "Доступна AltTabio {version}, но не удалось проверить папку установки.",
+        "Доступна версия AltTabio {version}, но не удалось проверить папку установки.",
     ),
     (
         "Install the release in a folder only administrators can change.",
@@ -320,7 +317,7 @@ pub(super) const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "AltTabio could not complete this action.",
-        "AltTabio не удалось выполнить это действие.",
+        "Не удалось выполнить это действие в AltTabio.",
     ),
     (
         "Could not read settings from {path}: {error}",
