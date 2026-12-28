@@ -5,7 +5,7 @@ use crate::update_window::UpdateWindow;
 use crate::windows_updater::{self, Progress, StagedUpdate};
 use alttabio::update::Checked;
 use alttabio::update_session::{Effect, UpdateSession};
-use alttabio::update_status::{Command, Failure, Status};
+use alttabio::update_status::{Command, Failure, Status, View};
 use std::sync::{
     Arc, Mutex,
     mpsc::{self, Receiver, TryRecvError},
@@ -33,6 +33,14 @@ pub(super) struct Updates {
 }
 
 impl Updates {
+    fn view(&self) -> View {
+        if windows_updater::is_release_build() {
+            self.session.view(env!("CARGO_PKG_VERSION"))
+        } else {
+            View::local_build()
+        }
+    }
+
     fn request(&mut self) {
         let effect = self.session.open(windows_updater::is_release_build());
         self.apply(&effect);
@@ -122,6 +130,9 @@ impl Updates {
     }
 
     fn apply(&mut self, effect: &Effect) -> bool {
+        if !windows_updater::is_release_build() {
+            return false;
+        }
         let result = match effect {
             Effect::None => return false,
             Effect::ApproveRestart => {
@@ -238,12 +249,7 @@ impl AppHost {
                 }
             }
             if let Some(window) = window.as_mut() {
-                let view = self
-                    .state
-                    .borrow()
-                    .updates
-                    .session
-                    .view(env!("CARGO_PKG_VERSION"));
+                let view = self.state.borrow().updates.view();
                 if let Err(error) = window.refresh(view, theme) {
                     eprintln!("Could not show update status: {error}");
                 }
@@ -303,16 +309,15 @@ impl AppHost {
     }
 
     pub(super) fn refresh_updates(&self) {
+        let mut window = self.update_window.borrow_mut();
+        let Some(window) = window.as_mut() else {
+            return;
+        };
         let (view, theme) = {
             let app = self.state.borrow();
-            (
-                app.updates.session.view(env!("CARGO_PKG_VERSION")),
-                app.settings.appearance.theme,
-            )
+            (app.updates.view(), app.settings.appearance.theme)
         };
-        if let Some(window) = self.update_window.borrow_mut().as_mut()
-            && let Err(error) = window.refresh(view, theme)
-        {
+        if let Err(error) = window.refresh(view, theme) {
             eprintln!("Could not refresh update status: {error}");
         }
     }
@@ -320,7 +325,10 @@ impl AppHost {
 
 impl App {
     fn poll_updates(&mut self) -> bool {
-        let automatic = self.settings.general.auto_update && windows_updater::is_release_build();
+        if !windows_updater::is_release_build() {
+            return false;
+        }
+        let automatic = self.settings.general.auto_update;
         let can_restart =
             !self.dialog_state().any_open() && !self.is_visible() && self.pending_shell.is_none();
         self.updates.tick(automatic, can_restart)
@@ -332,6 +340,32 @@ impl App {
             eprintln!(
                 "Could not start the update timer: {}",
                 windows::core::Error::from_thread()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_build_opens_the_release_link_without_starting_a_worker() {
+        if windows_updater::is_release_build() {
+            return;
+        }
+        let mut updates = Updates::default();
+        for command in [Command::Check, Command::Install, Command::Restart] {
+            updates.command(command);
+            assert!(updates.worker.is_none());
+            assert!(updates.staged.is_none());
+            assert_eq!(
+                updates.view(),
+                updates.session.view(env!("CARGO_PKG_VERSION"))
+            );
+            assert_eq!(
+                updates.view().primary.map(|(_, command)| command),
+                Some(Command::Releases)
             );
         }
     }
