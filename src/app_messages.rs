@@ -23,6 +23,7 @@ pub(crate) const CLOSE_REFRESH_TIMER_ID: usize = 1;
 pub(crate) const LISTED_REFRESH_RETRY_TIMER_ID: usize = 2;
 pub(crate) const SHELL_DISMISS_TIMER_ID: usize = 3;
 pub(crate) const UPDATE_TIMER_ID: usize = 4;
+pub(crate) const PRESENT_TIMER_ID: usize = 5;
 
 #[cfg(test)]
 mod tests {
@@ -57,6 +58,7 @@ mod tests {
             LISTED_REFRESH_RETRY_TIMER_ID,
             SHELL_DISMISS_TIMER_ID,
             UPDATE_TIMER_ID,
+            PRESENT_TIMER_ID,
         ];
 
         assert_eq!(timers.iter().collect::<HashSet<_>>().len(), timers.len());

@@ -1,9 +1,9 @@
 use super::App;
 use super::mouse::WM_MOUSE_LEAVE;
 use crate::app_messages::{
-    CLOSE_REFRESH_TIMER_ID, LISTED_REFRESH_RETRY_TIMER_ID, SHELL_DISMISS_TIMER_ID,
-    WM_FOREGROUND_CHECK, WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH, WM_OUTSIDE_POINTER,
-    WM_SHOW_ABOUT, WM_SHOW_SETTINGS, WM_TRAY_CALLBACK,
+    CLOSE_REFRESH_TIMER_ID, LISTED_REFRESH_RETRY_TIMER_ID, PRESENT_TIMER_ID,
+    SHELL_DISMISS_TIMER_ID, WM_FOREGROUND_CHECK, WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH,
+    WM_OUTSIDE_POINTER, WM_SHOW_ABOUT, WM_SHOW_SETTINGS, WM_TRAY_CALLBACK,
 };
 use crate::hook::{HookThread, decode_action};
 use crate::shell_menu;
@@ -152,6 +152,10 @@ impl App {
             }
             WM_LISTED_WINDOW_REFRESH => {
                 self.handle_listed_window_refresh();
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == PRESENT_TIMER_ID => {
+                self.handle_present_timer();
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == CLOSE_REFRESH_TIMER_ID => {

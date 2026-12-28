@@ -192,6 +192,7 @@ struct App {
     process_cache: ProcessInfoCache,
     renderer: Renderer,
     pointer_press: Option<OverlayPress>,
+    present_retry_at: Option<std::time::Instant>,
     begin_paint_failures: FailureRun,
     foreground_bounds_failures: FailureRun,
     overlay_focus: OverlayFocus,
@@ -248,6 +249,7 @@ impl App {
             process_cache: ProcessInfoCache::default(),
             renderer: Renderer::new(resolved_theme)?,
             pointer_press: None,
+            present_retry_at: None,
             begin_paint_failures: FailureRun::default(),
             foreground_bounds_failures: FailureRun::default(),
             overlay_focus: OverlayFocus::default(),
@@ -317,6 +319,7 @@ impl App {
     }
 
     fn shutdown(&mut self) {
+        self.stop_present_timer();
         self.cancel_pointer_press();
         self.stop_shell_dismissal();
         self.stop_listed_refresh_retry_timer();
