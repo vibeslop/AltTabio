@@ -74,6 +74,7 @@ mod tests {
             };
             let mut sources = BTreeSet::new();
             for &(en, translated) in entries {
+                assert_eq!(translate(language, en), translated);
                 assert!(sources.insert(en), "duplicate source in {language:?}: {en}");
                 assert!(
                     !translated.trim().is_empty(),
