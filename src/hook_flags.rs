@@ -302,7 +302,7 @@ impl HookFlags {
     pub fn sync_overlay(&self, visible: bool, typed_search: bool, filtered: bool) {
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 let capture = visible || value & OPENING_MASK != 0;
                 let flags = if capture { OVERLAY_ACTIVE } else { 0 }
                     | if capture && typed_search {
@@ -364,7 +364,7 @@ impl HookFlags {
         let count = u64::try_from(count).unwrap_or(u64::MAX);
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 if state_snapshot(value) & !FLAG_BITS != generation & !FLAG_BITS {
                     return None;
                 }
@@ -386,7 +386,7 @@ impl HookFlags {
         let count = u64::try_from(count).unwrap_or(u64::MAX);
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 if state_snapshot(value) & !FLAG_BITS != generation & !FLAG_BITS {
                     return None;
                 }
@@ -399,7 +399,7 @@ impl HookFlags {
     pub fn complete_overlay(&self) {
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 Some(completed_state(value))
             });
     }
@@ -407,7 +407,7 @@ impl HookFlags {
     pub fn cancel_overlay(&self) {
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 Some(pack_state(next_hook_generation()) | (value & INTERCEPTION_SUSPENDED as u64))
             });
     }
@@ -422,7 +422,7 @@ impl HookFlags {
             };
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 Some((value & !((SEARCH_ACTIVE | FILTER_VISIBLE) as u64)) | search as u64)
             });
     }
@@ -430,7 +430,7 @@ impl HookFlags {
     pub fn suspend(&self, suspended: bool) {
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 if (value & INTERCEPTION_SUSPENDED as u64 != 0) == suspended {
                     return None;
                 }
@@ -447,7 +447,7 @@ impl HookFlags {
     pub fn advance_generation(&self) {
         let _previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
                 Some(pack_state(next_hook_generation()) | visible_ui_state(value))
             });
     }
@@ -455,7 +455,7 @@ impl HookFlags {
     fn replace_modal_flags(&self, flags: u64) -> u64 {
         let previous = self
             .value
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |_value| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |_value| {
                 Some(pack_state(next_hook_generation()) | visible_ui_state(flags))
             })
             .unwrap_or_else(|value| value);
