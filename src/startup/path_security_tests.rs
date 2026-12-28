@@ -1,7 +1,11 @@
 //! Real NTFS permission fixtures for the elevation boundary; no tasks are registered.
 
 use super::*;
+use crate::win32::system_directory;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
     SetSecurityInfo,
@@ -332,8 +336,9 @@ fn junctions_are_rejected_without_following_their_target_permissions() -> Result
         .map_err(|error| error.to_string())?;
     if !created.status.success() {
         return Err(format!(
-            "Could not create junction fixture: {}",
-            output_details(&created)
+            "Could not create junction fixture ({}): {}",
+            created.status,
+            String::from_utf8_lossy(&created.stderr).trim()
         ));
     }
     let token = test_token()?;

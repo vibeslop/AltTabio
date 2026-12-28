@@ -1,13 +1,8 @@
-use crate::win32::system_directory;
 use alttabio::settings_change::AutostartState;
-use std::ffi::OsString;
-use std::io::Write;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
 use windows::Win32::Foundation::{
     CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, HANDLE, HLOCAL, LocalFree,
 };
@@ -25,10 +20,11 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::TaskScheduler::{
-    IExecAction, ITaskDefinition, ITaskFolder, ITaskService, TASK_ACTION_EXEC, TaskScheduler,
+    IExecAction, ITaskDefinition, ITaskFolder, ITaskService, TASK_ACTION_EXEC, TASK_CREATE,
+    TASK_LOGON_INTERACTIVE_TOKEN, TASK_UPDATE, TaskScheduler,
 };
 use windows::Win32::System::Threading::{
-    CREATE_NO_WINDOW, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
@@ -44,13 +40,17 @@ mod path_security_tests;
 pub fn status() -> Result<AutostartState, String> {
     let executable = std::env::current_exe()
         .map_err(|error| format!("Could not locate the AltTabio executable: {error}"))?;
+    let folder = scheduler_folder()?;
+    task_status(&folder, &BSTR::from("AltTabio"), &executable)
+}
+
+fn scheduler_folder() -> Result<ITaskFolder, String> {
     let service = connect_scheduler().map_err(|error| error.to_string())?;
-    let folder = unsafe {
-        // SAFETY: the caller initialized COM on this thread; the service copies the root path.
+    unsafe {
+        // SAFETY: the caller initialized COM on this thread. The service copies the root path.
         service.GetFolder(&BSTR::from(r"\"))
     }
-    .map_err(|error| format!("Autostart status query failed: {error}"))?;
-    task_status(&folder, &BSTR::from("AltTabio"), &executable)
+    .map_err(|error| format!("Could not open the Task Scheduler folder: {error}"))
 }
 
 fn connect_scheduler() -> windows::core::Result<ITaskService> {
@@ -113,26 +113,47 @@ fn task_status(
 }
 
 pub fn set_enabled(enabled: bool) -> Result<(), String> {
-    let output = if enabled {
-        let executable = std::env::current_exe()
-            .map_err(|error| format!("Could not locate the AltTabio executable: {error}"))?;
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("Could not locate the AltTabio executable: {error}"))?;
+    if enabled {
         validate_autostart_target(&executable)?;
-        let task_file = AutostartTaskFile::create(&executable)?;
-        run_owned(create_arguments(&task_file.path))?
-    } else {
-        if !status()?.owned_task_exists {
-            return Ok(());
-        }
-        run(&["/Delete", "/TN", "AltTabio", "/F"])?
-    };
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "Autostart task update failed: {}",
-            output_details(&output)
-        ))
     }
+    let folder = scheduler_folder()?;
+    let name = BSTR::from("AltTabio");
+    if enabled {
+        register_task(&folder, &name, &executable)
+    } else {
+        remove_owned_task(&folder, &name, &executable)
+    }
+}
+
+fn register_task(folder: &ITaskFolder, name: &BSTR, executable: &Path) -> Result<(), String> {
+    let xml = BSTR::from(autostart_task_xml(executable)?);
+    let empty = VARIANT::default();
+    unsafe {
+        // SAFETY: the folder belongs to this COM thread. Registration copies the XML and name
+        // synchronously and uses the connected user's interactive token with no password.
+        folder.RegisterTask(
+            name,
+            &xml,
+            TASK_CREATE.0 | TASK_UPDATE.0,
+            &empty,
+            &empty,
+            TASK_LOGON_INTERACTIVE_TOKEN,
+            &empty,
+        )
+    }
+    .map(|_| ())
+    .map_err(|error| format!("Autostart task update failed: {error}"))
+}
+
+fn remove_owned_task(folder: &ITaskFolder, name: &BSTR, executable: &Path) -> Result<(), String> {
+    if !task_status(folder, name, executable)?.owned_task_exists {
+        return Ok(());
+    }
+    // SAFETY: the name remains live for the synchronous call on this COM thread.
+    unsafe { folder.DeleteTask(name, 0) }
+        .map_err(|error| format!("Autostart task removal failed: {error}"))
 }
 
 fn validate_autostart_target(executable: &Path) -> Result<(), String> {
@@ -440,133 +461,9 @@ fn autostart_task_xml(executable: &Path) -> Result<String, String> {
     ))
 }
 
-struct AutostartTaskFile {
-    path: PathBuf,
-}
-
-impl AutostartTaskFile {
-    fn create(executable: &Path) -> Result<Self, String> {
-        let xml = autostart_task_xml(executable)?;
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|error| format!("Could not timestamp the autostart definition: {error}"))?
-            .as_nanos();
-        let path = executable.with_file_name(format!(
-            "AltTabio-autostart-{}-{timestamp}.xml",
-            std::process::id()
-        ));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|error| format!("Could not create the autostart definition: {error}"))?;
-        let task_file = Self { path };
-        let bytes = [0xff, 0xfe]
-            .into_iter()
-            .chain(xml.encode_utf16().flat_map(u16::to_le_bytes))
-            .collect::<Vec<_>>();
-        let write_result = file
-            .write_all(&bytes)
-            .map_err(|error| format!("Could not write the autostart definition: {error}"));
-        drop(file);
-        write_result?;
-        Ok(task_file)
-    }
-}
-
-impl Drop for AutostartTaskFile {
-    fn drop(&mut self) {
-        if let Err(error) = std::fs::remove_file(&self.path) {
-            eprintln!("Could not remove the temporary autostart definition: {error}");
-        }
-    }
-}
-
-fn create_arguments(task_file: &Path) -> Vec<OsString> {
-    vec![
-        "/Create".into(),
-        "/TN".into(),
-        "AltTabio".into(),
-        "/XML".into(),
-        task_file.as_os_str().to_owned(),
-        "/F".into(),
-    ]
-}
-
-fn run(arguments: &[&str]) -> Result<Output, String> {
-    run_owned(arguments.iter().map(OsString::from))
-}
-
-fn run_owned(arguments: impl IntoIterator<Item = OsString>) -> Result<Output, String> {
-    scheduler_command(arguments)?
-        .output()
-        .map_err(|error| format!("Could not run schtasks.exe: {error}"))
-}
-
-fn scheduler_command(arguments: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
-    use std::os::windows::process::CommandExt;
-
-    let mut command = Command::new(system_directory()?.join("schtasks.exe"));
-    command.args(arguments).creation_flags(CREATE_NO_WINDOW.0);
-    Ok(command)
-}
-
-fn output_details(output: &Output) -> String {
-    let details = if output.stderr.is_empty() {
-        &output.stdout
-    } else {
-        &output.stderr
-    };
-    let details = String::from_utf8_lossy(details);
-    let details = details.trim();
-    if details.is_empty() {
-        format!("schtasks.exe exited with {}", output.status)
-    } else {
-        details.to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn scheduler_command_uses_an_absolute_system_executable_without_launching_it()
-    -> Result<(), String> {
-        use std::os::windows::ffi::OsStringExt;
-        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-
-        let mut directory = vec![0_u16; 32768];
-        let length = unsafe {
-            // SAFETY: directory is writable for the complete slice; no pointers are retained.
-            GetSystemDirectoryW(Some(&mut directory))
-        } as usize;
-        assert!(length > 0 && length < directory.len());
-        let expected =
-            PathBuf::from(OsString::from_wide(&directory[..length])).join("schtasks.exe");
-
-        for arguments in [
-            vec![
-                "/Query".into(),
-                "/TN".into(),
-                "AltTabio".into(),
-                "/XML".into(),
-            ],
-            vec![
-                "/Delete".into(),
-                "/TN".into(),
-                "AltTabio".into(),
-                "/F".into(),
-            ],
-            create_arguments(Path::new(r"C:\Program Files\AltTabio\AltTabio.exe")),
-        ] {
-            let command = scheduler_command(arguments.clone())?;
-            assert!(Path::new(command.get_program()).is_absolute());
-            assert_eq!(command.get_program(), expected.as_os_str());
-            assert_eq!(command.get_args().collect::<Vec<_>>(), arguments);
-        }
-        Ok(())
-    }
 
     #[test]
     fn autostart_definition_preserves_the_path_and_disables_the_runtime_limit() -> Result<(), String>
@@ -591,48 +488,27 @@ mod tests {
     }
 
     #[test]
-    fn create_arguments_import_the_task_definition() {
-        let task_file = Path::new(r"C:\Program Files\AltTabio\task.xml");
-        let arguments = create_arguments(task_file);
-        let arguments = arguments
-            .iter()
-            .map(|value| value.to_string_lossy())
-            .collect::<Vec<_>>();
-
-        assert!(
-            arguments
-                .windows(2)
-                .any(|pair| pair == ["/XML", task_file.to_str().unwrap_or_default()])
-        );
-    }
-
-    #[test]
     #[ignore = "requires administrator privileges; registers and deletes a temporary task"]
     fn registered_autostart_task_has_no_time_limit() -> Result<(), String> {
-        struct RegisteredTask(String);
-        impl Drop for RegisteredTask {
+        struct RegisteredTask<'a>(&'a ITaskFolder, &'a BSTR);
+        impl Drop for RegisteredTask<'_> {
             fn drop(&mut self) {
-                match run(&["/Delete", "/TN", &self.0, "/F"]) {
-                    Ok(output) if output.status.success() => {}
-                    Ok(output) => {
-                        eprintln!("Could not remove test task: {}", output_details(&output));
-                    }
-                    Err(error) => eprintln!("Could not remove test task: {error}"),
+                // SAFETY: only this test owns the temporary task. The folder and name outlive it.
+                if let Err(error) = unsafe { self.0.DeleteTask(self.1, 0) }
+                    && !task_is_missing(&error)
+                {
+                    eprintln!("Could not remove test task: {error}");
                 }
             }
         }
         let _apartment =
             crate::win32::ComApartment::initialize().map_err(|error| error.to_string())?;
         let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-        let task_file = AutostartTaskFile::create(&executable)?;
-        let task_name = format!("AltTabio-Autostart-Regression-{}", std::process::id());
-        let service = connect_scheduler().map_err(|error| error.to_string())?;
-        let folder = unsafe {
-            // SAFETY: this test initialized COM and the service copies the root path.
-            service.GetFolder(&BSTR::from(r"\"))
-        }
-        .map_err(|error| error.to_string())?;
-        let name = BSTR::from(&task_name);
+        let folder = scheduler_folder()?;
+        let name = BSTR::from(format!(
+            "AltTabio-Autostart-Regression-{}",
+            std::process::id()
+        ));
         assert_eq!(
             task_status(&folder, &name, &executable)?,
             AutostartState {
@@ -640,13 +516,9 @@ mod tests {
                 owned_task_exists: false
             },
         );
-        let mut arguments = create_arguments(&task_file.path);
-        arguments[2] = task_name.clone().into();
-        let output = run_owned(arguments)?;
-        if !output.status.success() {
-            return Err(output_details(&output));
-        }
-        let task_guard = RegisteredTask(task_name.clone());
+        register_task(&folder, &name, &executable)?;
+        let _task_guard = RegisteredTask(&folder, &name);
+        remove_owned_task(&folder, &name, Path::new(r"C:\Other\AltTabio.exe"))?;
         assert_eq!(
             task_status(&folder, &name, &executable)?,
             AutostartState {
@@ -661,11 +533,11 @@ mod tests {
                 owned_task_exists: false
             },
         );
-        let output = run(&["/Query", "/TN", &task_name, "/XML"])?;
-        if !output.status.success() {
-            return Err(output_details(&output));
-        }
-        let xml = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+        // SAFETY: the task is live on this COM thread. Xml returns an owned BSTR.
+        let xml = unsafe { folder.GetTask(&name).and_then(|task| task.Xml()) }
+            .map_err(|error| error.to_string())?
+            .display()
+            .to_string();
         let settings = element_contents(&xml, "Settings")
             .ok_or_else(|| "Registered task has no Settings".to_owned())?;
         assert_eq!(
@@ -695,7 +567,10 @@ mod tests {
                 owned_task_exists: true
             },
         );
-        drop(task_guard);
+        register_task(&folder, &name, &executable)?;
+        assert!(task_status(&folder, &name, &executable)?.enabled);
+        remove_owned_task(&folder, &name, &executable)?;
+        remove_owned_task(&folder, &name, &executable)?;
         assert_eq!(
             task_status(&folder, &name, &executable)?,
             AutostartState {
