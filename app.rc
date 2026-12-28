@@ -7,14 +7,6 @@
 #define IDI_APP_ROSEWOOD 6
 #define IDI_APP_VERMILION 7
 #define IDI_APP_VIOLET 8
-#define IDI_TRAY_AZURE 101
-#define IDI_TRAY_COPPER 102
-#define IDI_TRAY_EMBER 103
-#define IDI_TRAY_INDIGO 104
-#define IDI_TRAY_ORCHID 105
-#define IDI_TRAY_ROSEWOOD 106
-#define IDI_TRAY_VERMILION 107
-#define IDI_TRAY_VIOLET 108
 #define IDI_GITHUB_LIGHT 201
 #define IDI_GITHUB_DARK 202
 
@@ -26,14 +18,6 @@ IDI_APP_ORCHID ICON "assets/icons/orchid/AltTabio-orchid.ico"
 IDI_APP_ROSEWOOD ICON "assets/icons/rosewood/AltTabio-rosewood.ico"
 IDI_APP_VERMILION ICON "assets/icons/vermilion/AltTabio-vermilion.ico"
 IDI_APP_VIOLET ICON "assets/icons/violet/AltTabio-violet.ico"
-IDI_TRAY_AZURE ICON "assets/icons/azure/AltTabio-azure-tray.ico"
-IDI_TRAY_COPPER ICON "assets/icons/copper/AltTabio-copper-tray.ico"
-IDI_TRAY_EMBER ICON "assets/icons/ember/AltTabio-ember-tray.ico"
-IDI_TRAY_INDIGO ICON "assets/icons/indigo/AltTabio-indigo-tray.ico"
-IDI_TRAY_ORCHID ICON "assets/icons/orchid/AltTabio-orchid-tray.ico"
-IDI_TRAY_ROSEWOOD ICON "assets/icons/rosewood/AltTabio-rosewood-tray.ico"
-IDI_TRAY_VERMILION ICON "assets/icons/vermilion/AltTabio-vermilion-tray.ico"
-IDI_TRAY_VIOLET ICON "assets/icons/violet/AltTabio-violet-tray.ico"
 IDI_GITHUB_LIGHT ICON "assets/icons/github/github-light.ico"
 IDI_GITHUB_DARK ICON "assets/icons/github/github-dark.ico"
 #ifdef DEVELOPMENT_BUILD

@@ -20,20 +20,6 @@ pub const fn app_resource_id(icon: IconColor) -> usize {
     }
 }
 
-#[must_use]
-pub const fn tray_resource_id(icon: IconColor) -> usize {
-    match icon {
-        IconColor::Azure => 101,
-        IconColor::Copper => 102,
-        IconColor::Ember => 103,
-        IconColor::Indigo => 104,
-        IconColor::Orchid => 105,
-        IconColor::Rosewood => 106,
-        IconColor::Vermilion => 107,
-        IconColor::Violet => 108,
-    }
-}
-
 pub fn load_app(instance: HINSTANCE, icon: IconColor) -> Result<HICON> {
     load(instance, app_resource_id(icon))
 }
@@ -63,15 +49,16 @@ pub fn load_tray(instance: HINSTANCE, icon: IconColor) -> Result<OwnedIcon> {
         // SAFETY: GetSystemMetrics reads a system value and has no pointer preconditions.
         GetSystemMetrics(SM_CXSMICON)
     };
-    load_sized(instance, tray_resource_id(icon), size)
-}
-
-pub fn load_app_sized(instance: HINSTANCE, icon: IconColor, size: i32) -> Result<OwnedIcon> {
     load_sized(instance, app_resource_id(icon), size)
 }
 
-pub fn load_github(instance: HINSTANCE, dark: bool, size: i32) -> Result<OwnedIcon> {
-    load_sized(instance, if dark { 202 } else { 201 }, size)
+pub fn load_preview(instance: HINSTANCE, icon: IconColor) -> Result<OwnedIcon> {
+    let size = if icon == IconColor::Azure { 256 } else { 128 };
+    load_sized(instance, app_resource_id(icon), size)
+}
+
+pub fn load_github(instance: HINSTANCE, dark: bool) -> Result<OwnedIcon> {
+    load_sized(instance, if dark { 202 } else { 201 }, 64)
 }
 
 fn load_sized(instance: HINSTANCE, resource_id: usize, size: i32) -> Result<OwnedIcon> {
@@ -127,24 +114,30 @@ mod tests {
     fn azure_is_the_default_executable_and_tray_resource() {
         assert_eq!(IconColor::default(), IconColor::Azure);
         assert_eq!(app_resource_id(IconColor::default()), 1);
-        assert_eq!(tray_resource_id(IconColor::default()), 101);
     }
 
     #[test]
-    fn every_icon_color_maps_to_distinct_app_and_tray_resources() {
-        let app_ids = IconColor::ALL.map(app_resource_id);
-        let tray_ids = IconColor::ALL.map(tray_resource_id);
-
-        for index in 0..IconColor::ALL.len() {
-            assert_eq!(
-                app_ids.iter().filter(|id| **id == app_ids[index]).count(),
-                1
-            );
-            assert_eq!(
-                tray_ids.iter().filter(|id| **id == tray_ids[index]).count(),
-                1
-            );
-            assert!(app_ids[index] < tray_ids[index]);
+    fn each_color_has_one_resource_for_the_window_and_tray() -> Result<()> {
+        let instance = crate::win32::module_instance()?;
+        let mut ids = std::collections::BTreeSet::new();
+        for icon in IconColor::ALL {
+            assert!(ids.insert(app_resource_id(icon)));
+            load_app(instance, icon)?;
+            load_tray(instance, icon)?;
+            load_preview(instance, icon)?;
+            for size in [16, 20, 24, 32, 48] {
+                load_sized(instance, app_resource_id(icon), size)?;
+            }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn settings_can_load_both_github_marks() -> Result<()> {
+        let instance = crate::win32::module_instance()?;
+        for dark in [false, true] {
+            load_github(instance, dark)?;
+        }
+        Ok(())
     }
 }
