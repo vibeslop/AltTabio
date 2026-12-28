@@ -1,4 +1,5 @@
 mod canvas;
+mod filter;
 mod icons;
 
 #[cfg(test)]
@@ -12,6 +13,7 @@ use alttabio::settings::AppearanceSettings;
 use alttabio::switcher::Switcher;
 use alttabio::theme::{ResolvedTheme, Rgb8};
 use canvas::Canvas;
+use filter::{FilterBrushes, FilterField};
 use icons::{IconBitmaps, IconPassFailure};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_COLOR_F};
@@ -19,7 +21,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_HWND_RENDER_TARGET_PROPERTIES,
     D2D1_PRESENT_OPTIONS_IMMEDIATELY, D2D1_RENDER_TARGET_PROPERTIES,
     D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1CreateFactory, ID2D1Factory, ID2D1HwndRenderTarget,
-    ID2D1SolidColorBrush,
+    ID2D1RenderTarget, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -36,6 +38,7 @@ pub struct Renderer {
     d2d_factory: ID2D1Factory,
     roomy_text: TextFormats,
     compact_text: TextFormats,
+    pub(crate) filter: FilterField,
     theme: ResolvedTheme,
     resources: Option<RenderResources>,
     utf16: Vec<u16>,
@@ -54,6 +57,7 @@ struct RenderResources {
     metrics: RenderTargetMetrics,
     background_color: D2D1_COLOR_F,
     window_border_brush: ID2D1SolidColorBrush,
+    filter_brushes: FilterBrushes,
     preview_background_brush: ID2D1SolidColorBrush,
     preview_border_brush: ID2D1SolidColorBrush,
     selected_brush: ID2D1SolidColorBrush,
@@ -155,6 +159,7 @@ impl Renderer {
         Ok(Self {
             d2d_factory,
             roomy_text,
+            filter: FilterField::new(write_factory, compact_text.title.clone()),
             compact_text,
             theme,
             resources: None,
@@ -177,6 +182,9 @@ impl Renderer {
             .resources
             .as_ref()
             .map(|resources| render_target_update(resources.metrics, next));
+        if update != Some(RenderTargetUpdate::Unchanged) {
+            self.filter.reset();
+        }
         match update {
             Some(RenderTargetUpdate::Recreate) => self.resources = None,
             Some(RenderTargetUpdate::Resize) => {
@@ -233,7 +241,10 @@ impl Renderer {
         // SAFETY: the live target belongs to this UI thread and drawing has not begun.
         unsafe { resources.target.SetDpi(dpi, dpi) };
         let scale = layout.scale();
+        self.filter
+            .prepare(switcher.filter_editor(), client, layout);
         let canvas = Canvas {
+            filter: &self.filter,
             resources,
             text,
             layout,
@@ -326,6 +337,7 @@ impl Renderer {
         Ok(RenderResources {
             metrics,
             background_color: color_from_rgb8(palette.background),
+            filter_brushes: FilterBrushes::new(&target, self.theme)?,
             window_border_brush: create_brush(&target, color_from_rgb8(palette.window_border))?,
             preview_background_brush: create_brush(&target, windows_desktop_color())?,
             preview_border_brush: create_brush(&target, color_from_rgb8(palette.preview_border))?,
@@ -381,10 +393,7 @@ fn create_text_format(
     Ok(format)
 }
 
-fn create_brush(
-    target: &ID2D1HwndRenderTarget,
-    color: D2D1_COLOR_F,
-) -> Result<ID2D1SolidColorBrush> {
+fn create_brush(target: &ID2D1RenderTarget, color: D2D1_COLOR_F) -> Result<ID2D1SolidColorBrush> {
     unsafe {
         // SAFETY: `color` remains valid for the call and the render target owns the created brush.
         target.CreateSolidColorBrush(&raw const color, None)

@@ -1,4 +1,4 @@
-//! Offscreen GDI targets shared by the native Settings regression tests.
+//! Offscreen drawing targets and desktops shared by the native regression tests.
 use std::{ffi::c_void, mem::size_of};
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::Graphics::Gdi::{

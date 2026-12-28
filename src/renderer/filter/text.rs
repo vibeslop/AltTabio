@@ -3,7 +3,7 @@
 use alttabio::text_edit::QueryText;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_DRAW_TEXT_OPTIONS_NONE, ID2D1DCRenderTarget,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_DRAW_TEXT_OPTIONS_NONE, ID2D1RenderTarget,
     ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
@@ -14,7 +14,7 @@ use windows::core::{BOOL, Result};
 use windows_numerics::Vector2;
 
 pub(super) struct TextRun {
-    layout: IDWriteTextLayout,
+    pub(super) layout: IDWriteTextLayout,
     origin: Vector2,
     clip: D2D_RECT_F,
     caret_x: f32,
@@ -108,7 +108,7 @@ impl TextRun {
 
     pub fn draw(
         &self,
-        target: &ID2D1DCRenderTarget,
+        target: &ID2D1RenderTarget,
         text: &ID2D1SolidColorBrush,
         selected: &ID2D1SolidColorBrush,
     ) {

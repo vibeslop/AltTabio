@@ -130,13 +130,13 @@ pub struct WindowCommandRequest {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct WindowTarget {
+pub struct WindowTarget {
     window_handle: isize,
     process_identity: ProcessIdentity,
 }
 
 impl WindowTarget {
-    fn from_task(task: &SwitchTask) -> Self {
+    pub(crate) fn from_task(task: &SwitchTask) -> Self {
         Self {
             window_handle: task.window_handle,
             process_identity: task.process_identity,
@@ -283,7 +283,7 @@ impl SwitcherSession {
         if !self.visible || self.mouse_switching() || self.context_menu_open() {
             return false;
         }
-        self.context_menu_target = self.switcher.selected_task().map(WindowTarget::from_task);
+        self.context_menu_target = self.switcher.selected_target();
         self.context_menu_open()
     }
 
@@ -600,8 +600,7 @@ impl SwitcherSession {
 
     fn command(&self, command: WindowCommand) -> SwitcherEffect {
         self.switcher
-            .selected_task()
-            .map(WindowTarget::from_task)
+            .selected_target()
             .map_or(SwitcherEffect::None, |target| target.command(command))
     }
 }
@@ -690,6 +689,16 @@ impl Switcher {
     #[must_use]
     pub const fn filter_editor(&self) -> &crate::text_edit::QueryText {
         &self.filter
+    }
+
+    pub(crate) fn target_at_visible_position(&self, position: usize) -> Option<WindowTarget> {
+        let index = *self.visible_indices.get(position.checked_sub(1)?)?;
+        self.all_tasks.get(index).map(WindowTarget::from_task)
+    }
+
+    #[must_use]
+    pub fn selected_target(&self) -> Option<WindowTarget> {
+        self.selected_task().map(WindowTarget::from_task)
     }
 
     #[must_use]

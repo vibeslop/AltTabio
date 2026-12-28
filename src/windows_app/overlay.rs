@@ -10,7 +10,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT, ValidateRect,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_OWNER, GetForegroundWindow, GetQueueStatus, GetWindow, HWND_TOPMOST, IsWindowVisible,
     QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -24,7 +24,7 @@ impl App {
             return;
         }
         self.overlay_focus.reset();
-        self.hide_filter_feedback();
+        self.renderer.filter.reset();
         let foreground = unsafe {
             // SAFETY: this read-only query returns a borrowed HWND.
             GetForegroundWindow()
@@ -65,7 +65,6 @@ impl App {
             self.sync_content_size();
         }
         self.sync_hook_overlay();
-        self.sync_filter_popup();
         self.sync_preview();
         unsafe {
             // SAFETY: the HWND is live and owned by this UI thread. Raising to HWND_TOPMOST
@@ -119,25 +118,14 @@ impl App {
 
     fn hide_overlay_contents(&mut self) {
         self.overlay_focus.reset();
-        self.hide_filter_feedback();
+        self.renderer.filter.reset();
         self.stop_shell_dismissal();
         self.stop_task_refresh();
         self.session.hide();
         if let Some(preview) = &mut self.preview {
             preview.clear();
         }
-        if self.close_button.is_pressed() {
-            self.close_button.reset();
-            let result = unsafe {
-                // SAFETY: this UI thread owns capture only while its close button is pressed.
-                ReleaseCapture()
-            };
-            if let Err(error) = result {
-                eprintln!("Could not release close-button mouse capture while hiding: {error}");
-            }
-        } else {
-            self.close_button.reset();
-        }
+        self.cancel_pointer_press();
         self.mouse_leave_tracked = false;
         unsafe {
             // SAFETY: the HWND is live and owned by this UI thread.
@@ -209,14 +197,13 @@ impl App {
         self.refresh_close_button_visibility();
         let render_options = RenderOptions::from(&self.settings.appearance);
         let switcher = self.session.switcher();
-        let selected_target = switcher.selected_task().map(|task| task.window_handle);
         self.renderer.draw(
             self.hwnd,
             switcher,
             &self.task_icons,
             self.preview.as_ref().and_then(DwmPreview::frame),
             render_options,
-            self.close_button.visual_state(selected_target),
+            self.close_button.visual_state(switcher.selected_target()),
         )
     }
 
@@ -238,8 +225,8 @@ impl App {
     }
 
     pub(super) fn request_redraw(&mut self) {
+        self.cancel_changed_filter_press();
         self.sync_hook_overlay();
-        self.sync_filter_popup();
         if self.is_visible() && is_window_visible(self.hwnd) && !has_pending_input() {
             self.paint_now();
             return;

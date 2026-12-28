@@ -19,6 +19,7 @@ use windows_numerics::Vector2;
 /// of `draw_switcher`.
 pub(super) struct Canvas<'a> {
     pub(super) resources: &'a RenderResources,
+    pub(super) filter: &'a super::FilterField,
     pub(super) text: &'a TextFormats,
     pub(super) layout: OverlayLayout,
     pub(super) options: RenderOptions,
@@ -95,6 +96,13 @@ impl Canvas<'_> {
             self.options,
             layout,
             list_height,
+        );
+        self.filter.draw(
+            target,
+            &self.resources.filter_brushes,
+            &self.resources.primary_brush,
+            &self.resources.secondary_brush,
+            &self.resources.selected_brush,
         );
         let presented = unsafe {
             // SAFETY: the target is valid on this UI thread, and this ends the BeginDraw above on

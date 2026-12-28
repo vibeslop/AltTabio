@@ -1,8 +1,9 @@
 use super::commands::show_menu as show_window_command_menu;
 use super::{App, AppHost};
 use crate::win32::point_from_lparam;
+use alttabio::filter_feedback::FilterPress;
 use alttabio::input::InputAction;
-use alttabio::overlay_pointer::{close_target_for_hit, select_hovered_position};
+use alttabio::overlay_pointer::{OverlayPress, close_target_for_hit, select_hovered_position};
 use alttabio::switcher::SwitcherEffect;
 use alttabio::task_list_hit::{
     TaskListHit, hit_test_pixels, pointer_in_list_pixels, wheel_behavior_at_pixels,
@@ -10,11 +11,12 @@ use alttabio::task_list_hit::{
 use alttabio::task_refresh::ContextMenuCommandOutcome;
 use alttabio::window_command::WindowCommand;
 use std::mem::size_of;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::System::SystemServices::{MK_LBUTTON, MK_SHIFT};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos};
 
@@ -118,7 +120,16 @@ impl App {
         true
     }
 
-    pub(super) fn handle_mouse_move(&mut self, lparam: LPARAM) {
+    pub(super) fn handle_mouse_move(&mut self, lparam: LPARAM, wparam: WPARAM) {
+        if let Some(OverlayPress::Filter(press)) = self.pointer_press {
+            if matches!(press, FilterPress::Caret { .. }) && wparam.0 & MK_LBUTTON.0 as usize != 0 {
+                self.handle_filter_pointer(
+                    point_from_lparam(lparam).x,
+                    FilterPress::Caret { extend: true },
+                );
+            }
+            return;
+        }
         let Some(cursor) = self.read_mouse_position() else {
             return;
         };
@@ -188,42 +199,99 @@ impl App {
         self.close_button.update_pointer_in_list(in_list)
     }
 
-    pub(super) fn handle_button_down(&mut self, lparam: LPARAM) {
-        let hit = self.hit_test(lparam);
-        let target = close_target_for_hit(self.session.switcher(), hit);
-        let Some(target) = target else {
-            return;
-        };
-        self.close_button.press(target);
-        unsafe {
-            // SAFETY: the overlay HWND is live; a null previous HWND is a valid SetCapture result.
-            let _previous_capture = SetCapture(self.hwnd);
+    fn filter_is_current(&self) -> bool {
+        self.session.filter_visible()
+            && self.renderer.filter.query() == Some(self.session.switcher().filter())
+    }
+
+    pub(super) fn cancel_changed_filter_press(&mut self) {
+        if matches!(self.pointer_press, Some(OverlayPress::Filter(_))) && !self.filter_is_current()
+        {
+            self.cancel_pointer_press();
         }
-        self.request_redraw();
+    }
+
+    pub(super) fn handle_button_down(&mut self, lparam: LPARAM, wparam: WPARAM, double: bool) {
+        if !self.is_visible() || self.dialog_state().blocks_switcher() {
+            return;
+        }
+        let point = point_from_lparam(lparam);
+        if let Some(field) = self.renderer.filter.geometry()
+            && let Some(press) = field.press(point, wparam.0 & MK_SHIFT.0 as usize != 0, double)
+        {
+            if self.filter_is_current() {
+                self.pointer_press = Some(OverlayPress::Filter(press));
+                self.capture_pointer();
+                self.handle_filter_pointer(point.x, press);
+            }
+            return;
+        }
+        if double {
+            return;
+        }
+        let hit = self.hit_test(lparam);
+        self.pointer_press = OverlayPress::task(self.session.switcher(), hit);
+        if self.pointer_press.is_some() {
+            self.capture_pointer();
+        } else if let Some(target) = close_target_for_hit(self.session.switcher(), hit) {
+            self.close_button.press(target);
+            self.capture_pointer();
+            self.request_redraw();
+        }
     }
 
     pub(super) fn handle_button_up(&mut self, lparam: LPARAM) {
-        let hit = self.hit_test(lparam);
-        if self.close_button.is_pressed() {
+        if let Some(press) = self.pointer_press.take() {
+            self.release_pointer_capture();
+            if let OverlayPress::Filter(filter) = press {
+                if self.filter_is_current()
+                    && filter.clears_on_release(
+                        self.renderer.filter.geometry(),
+                        point_from_lparam(lparam),
+                    )
+                {
+                    self.clear_filter();
+                }
+            } else {
+                let hit = self.hit_test(lparam);
+                if let Some(position) = press.released_task(self.session.switcher(), hit) {
+                    self.handle_input_action(InputAction::ActivateVisiblePosition(position));
+                }
+            }
+        } else if self.close_button.is_pressed() {
+            let hit = self.hit_test(lparam);
             let target = close_target_for_hit(self.session.switcher(), hit);
             let command = self.close_button.release(target);
-            let release_result = unsafe {
-                // SAFETY: this UI thread acquired mouse capture when the close button was pressed.
-                ReleaseCapture()
-            };
-            if let Err(error) = release_result {
-                eprintln!("Could not release close-button mouse capture: {error}");
-            }
+            self.release_pointer_capture();
             self.request_redraw();
             if let Some(command) = command {
                 self.handle_input_action(InputAction::WindowCommand(command));
             }
-            return;
         }
+    }
 
-        if let Some(TaskListHit::Task(position)) = hit {
-            self.handle_input_action(InputAction::ActivateVisiblePosition(position));
+    fn capture_pointer(&self) {
+        unsafe {
+            // SAFETY: the live overlay is owned by this UI thread. A null previous HWND is valid.
+            let _previous = SetCapture(self.hwnd);
         }
+    }
+
+    fn release_pointer_capture(&self) {
+        // SAFETY: GetCapture returns a borrowed HWND for the calling UI thread only.
+        if unsafe { GetCapture() } == self.hwnd {
+            // SAFETY: this live overlay owns the calling thread's current mouse capture.
+            if let Err(error) = unsafe { ReleaseCapture() } {
+                eprintln!("Could not release the overlay's mouse capture: {error}");
+            }
+        }
+    }
+
+    pub(super) fn cancel_pointer_press(&mut self) {
+        if self.pointer_press.take().is_some() || self.close_button.is_pressed() {
+            self.release_pointer_capture();
+        }
+        self.close_button.reset();
     }
 
     fn track_mouse_leave(&mut self) {
@@ -247,6 +315,14 @@ impl App {
     }
 
     fn hit_test(&mut self, lparam: LPARAM) -> Option<TaskListHit> {
+        if self
+            .renderer
+            .filter
+            .geometry()
+            .is_some_and(|field| field.bounds.contains_point(point_from_lparam(lparam)))
+        {
+            return None;
+        }
         let window_dpi = unsafe {
             // SAFETY: the overlay HWND is live and the call returns a scalar DPI value.
             GetDpiForWindow(self.hwnd)
@@ -306,7 +382,7 @@ impl App {
         let position = self.read_mouse_position().map(|point| (point.x, point.y));
         self.hover_selection.reset(position);
         self.mouse_leave_tracked = false;
-        self.close_button.reset();
+        self.cancel_pointer_press();
     }
 
     fn prepare_task_context_menu(&mut self, lparam: LPARAM) -> Option<HWND> {
