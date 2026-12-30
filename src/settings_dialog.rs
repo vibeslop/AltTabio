@@ -17,7 +17,7 @@ mod switch_glyph;
 #[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
-mod test_support;
+use crate::test_support;
 mod theme;
 
 use crate::dialog_host::{self, DialogFrame, DialogWindow, ModalDialog};

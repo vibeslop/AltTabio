@@ -26,9 +26,6 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
 use windows::core::{Error, Result};
 
-const APP_MASTER_SIZE: i32 = 256;
-const GITHUB_MASTER_SIZE: i32 = 64;
-
 struct AlphaBitmap {
     bitmap: HBITMAP,
     size: i32,
@@ -277,13 +274,13 @@ impl Previews {
         let mut icons = Vec::with_capacity(IconColor::ALL.len());
         let mut logos = Vec::with_capacity(IconColor::ALL.len());
         for color in IconColor::ALL {
-            let master = app_icon::load_app_sized(instance, color, APP_MASTER_SIZE)?;
+            let master = app_icon::load_preview(instance, color)?;
             let (pixels, side) = read_icon_bgra(master.handle())?;
             icons.push(AlphaBitmap::from_bgra(&pixels, side, icon_size)?);
             logos.push(AlphaBitmap::from_bgra(&pixels, side, logo_size)?);
         }
         let load_github = |dark| -> Result<AlphaBitmap> {
-            let master = app_icon::load_github(instance, dark, GITHUB_MASTER_SIZE)?;
+            let master = app_icon::load_github(instance, dark)?;
             let (pixels, side) = read_icon_bgra(master.handle())?;
             AlphaBitmap::from_bgra(&pixels, side, github_size)
         };

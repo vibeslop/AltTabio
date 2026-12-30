@@ -15,6 +15,19 @@ cargo build --release --quiet
 
 The release executable must be written to this checkout's `target\release\AltTabio.exe`; override `CARGO_TARGET_DIR` if it points elsewhere. `cargo run -- --preview` shows the overlay without installing global hooks.
 
+### Experimental size benchmark
+
+Use the pinned MSVC toolchain for releases. This local x64 benchmark uses Cargo’s experimental [`build-std`](https://doc.rust-lang.org/cargo/reference/unstable.html#build-std) feature. It keeps panic unwinding so native callbacks can catch panics, but omits standard-library backtrace support.
+
+Put [LLVM-MinGW 20261215](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215) on `PATH` and leave `ALTTABIO_RELEASE` unset.
+
+```sh
+rustup toolchain install nightly-2026-12-08 --profile minimal --component rust-src --target x86_64-pc-windows-gnullvm
+cargo +nightly-2026-12-08 build --quiet --locked --target x86_64-pc-windows-gnullvm --profile release-dev --features dev-manifest --bin AltTabio -Zbuild-std=std,panic_unwind -Zbuild-std-features=panic-unwind,optimize_for_size
+```
+
+The executable is `target/x86_64-pc-windows-gnullvm/release-dev/AltTabio.exe`. It runs without elevation and leaves automatic updates disabled. The release workflow continues to use the pinned MSVC toolchain.
+
 ## Website download
 
 The [Website workflow](.github/workflows/pages.yml) builds `AltTabioSetup.exe` from the latest published Windows ZIP and its Minisign signature. It checks the embedded archive before deploying the site. The installer checks it again before extraction. The signature covers the ZIP. Windows can still show “Unknown publisher” for the installer.
@@ -29,7 +42,7 @@ The version bump can be in the release PR, followed by more fixes under the same
 
 The Release workflow skips tags when only version numbers or files outside the release have changed since the last published Windows archive. Otherwise it builds the Windows x64 archive, signs it with the dedicated Minisign update key, and attaches the archive and its `.zip.minisig` signature to a draft release. Write the release notes before publishing. The installer and updater only see published releases. Preparing signing code or keys does not authorize running the workflow or publishing a release.
 
-Windows MSVC builds statically link the C runtime through `.cargo/config.toml`, so the executable does not require a separate Visual C++ Redistributable installation. Runtime fixes are delivered by rebuilding and releasing AltTabio.
+Windows MSVC builds link the Visual C++ runtime statically and use the Universal CRT included in Windows 10 and 11. AltTabio still runs without installing the Visual C++ Redistributable.
 
 The Windows release job sets `ALTTABIO_RELEASE=1` at build time to enable the updater. Ordinary source builds leave it unset so they never download over local work. Windows verifies the archive's GitHub asset digest and Minisign signature before extraction, stages only `AltTabio.exe` in a protected folder beside the installation, and uses a helper to replace and restart it once the running copy exits. The Cargo tests exercise native verification, extraction, permissions, replacement, rollback, and readiness deadlines with local fixtures and inert launch mocks. Native permission and desktop tests need an elevated Windows desktop session; no production secrets are needed. See [Windows updater maintenance](docs/windows-updater.md#local-verification) for verification details and the optional live metadata test.
 

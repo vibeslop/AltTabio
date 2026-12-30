@@ -83,6 +83,21 @@ pub struct View {
     pub close: &'static str,
 }
 
+impl View {
+    #[must_use]
+    pub fn local_build() -> Self {
+        Self {
+            title: tr("You’re using a local build").into(),
+            body: tr("This copy doesn’t update itself from published releases.").into(),
+            note: tr("Install a published release to use automatic updates.").into(),
+            detail: String::new(),
+            progress: None,
+            primary: Some((tr("View releases"), Command::Releases)),
+            close: tr("Close"),
+        }
+    }
+}
+
 impl Status {
     #[must_use]
     #[allow(
@@ -152,8 +167,8 @@ impl Status {
                     message(
                         "{received} MB of {total} MB  ({percent}%)",
                         &[
-                            ("received", &format!("{:.1}", megabytes(*received))),
-                            ("total", &format!("{:.1}", megabytes(*total))),
+                            ("received", &megabytes(*received)),
+                            ("total", &megabytes(*total)),
                             ("percent", &percentage(*received, *total).to_string()),
                         ],
                     )
@@ -250,12 +265,7 @@ impl Status {
                 view.detail.clone_from(detail);
                 view.primary = Some(("View releases", Command::Releases));
             }
-            Self::LocalBuild => {
-                view.title = "You’re using a local build".into();
-                view.body = "This copy doesn’t update itself from published releases.".into();
-                view.note = "Install a published release to use automatic updates.".into();
-                view.primary = Some(("View releases", Command::Releases));
-            }
+            Self::LocalBuild => return View::local_build(),
         }
         view.title = tr(&view.title).to_owned();
         view.body = tr(&view.body).to_owned();
@@ -282,17 +292,29 @@ fn percentage(received: u64, total: u64) -> u32 {
     u32::try_from(u128::from(received.min(total)) * 100 / u128::from(total.max(1))).unwrap_or(100)
 }
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "display-only byte count, limited to 100 MiB by the downloader"
-)]
-fn megabytes(bytes: u64) -> f64 {
-    bytes as f64 / 1_000_000.0
+fn megabytes(bytes: u64) -> String {
+    let tenths = bytes / 100_000 + u64::from(bytes % 100_000 >= 50_000);
+    format!("{}.{}", tenths / 10, tenths % 10)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_sizes_round_to_the_nearest_decimal_tenth_without_overflow() {
+        for (bytes, value) in [
+            (0, "0.0"),
+            (49_999, "0.0"),
+            (50_000, "0.1"),
+            (949_999, "0.9"),
+            (950_000, "1.0"),
+            (1_500_000, "1.5"),
+            (u64::MAX, "18446744073709.6"),
+        ] {
+            assert_eq!(megabytes(bytes), value);
+        }
+    }
 
     #[test]
     fn translated_updates_preserve_commands_versions_progress_and_diagnostic_details() {

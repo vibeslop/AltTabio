@@ -54,6 +54,9 @@ pub fn run(arguments: &[OsString]) -> bool {
 }
 
 fn run_arguments(arguments: &[OsString]) -> Result<(), String> {
+    if !super::is_release_build() {
+        return Err("This development build cannot apply updates.".to_owned());
+    }
     if arguments.len() != 5 {
         return Err("Invalid update helper arguments".to_owned());
     }
@@ -199,6 +202,20 @@ fn apply(
 mod tests {
     use super::super::WorkFolder;
     use super::*;
+
+    #[test]
+    fn development_build_rejects_helper_mode_before_parsing_paths() {
+        if !super::super::is_release_build() {
+            let arguments = [
+                OsString::from("AltTabio.exe"),
+                OsString::from("--apply-update"),
+            ];
+            assert_eq!(
+                run_arguments(&arguments),
+                Err("This development build cannot apply updates.".to_owned())
+            );
+        }
+    }
 
     #[test]
     fn replacement_preserves_permissions_and_settings_and_rolls_back_on_failure() {

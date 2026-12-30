@@ -39,6 +39,16 @@ impl SwitchTask {
         self.process_identity = process_identity;
         self
     }
+
+    fn search_key(&self, fields: &mut String) -> String {
+        fields.clear();
+        fields.push_str(&self.number.to_string());
+        fields.push('\n');
+        fields.push_str(&self.title);
+        fields.push('\n');
+        fields.push_str(&self.process_name);
+        fields.to_lowercase()
+    }
 }
 
 /// Pick the first listed task in a captured foreground-to-owner chain.
@@ -99,6 +109,7 @@ pub fn is_switchable_window(window: &WindowEligibility<'_>) -> bool {
 #[derive(Debug, Default)]
 pub struct Switcher {
     all_tasks: Vec<SwitchTask>,
+    search_keys: Vec<String>,
     visible_indices: Vec<usize>,
     selected_visible_index: Option<usize>,
     pinned_visible_start: Option<usize>,
@@ -119,13 +130,13 @@ pub struct WindowCommandRequest {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct WindowTarget {
+pub struct WindowTarget {
     window_handle: isize,
     process_identity: ProcessIdentity,
 }
 
 impl WindowTarget {
-    fn from_task(task: &SwitchTask) -> Self {
+    pub(crate) fn from_task(task: &SwitchTask) -> Self {
         Self {
             window_handle: task.window_handle,
             process_identity: task.process_identity,
@@ -182,6 +193,7 @@ impl SwitcherSession {
         Self {
             switcher: Switcher {
                 all_tasks: Vec::new(),
+                search_keys: Vec::new(),
                 visible_indices: Vec::new(),
                 selected_visible_index: None,
                 pinned_visible_start: None,
@@ -216,7 +228,6 @@ impl SwitcherSession {
         self.wheel_remainder = 0;
         self.wheel_behavior = None;
         self.release_pinned = false;
-        self.switcher.clear_filter();
         self.switcher.set_tasks(tasks);
         if let Some(delta) = selection_delta {
             self.switcher.restore_selection(foreground_window, None);
@@ -272,7 +283,7 @@ impl SwitcherSession {
         if !self.visible || self.mouse_switching() || self.context_menu_open() {
             return false;
         }
-        self.context_menu_target = self.switcher.selected_task().map(WindowTarget::from_task);
+        self.context_menu_target = self.switcher.selected_target();
         self.context_menu_open()
     }
 
@@ -589,8 +600,7 @@ impl SwitcherSession {
 
     fn command(&self, command: WindowCommand) -> SwitcherEffect {
         self.switcher
-            .selected_task()
-            .map(WindowTarget::from_task)
+            .selected_target()
             .map_or(SwitcherEffect::None, |target| target.command(command))
     }
 }
@@ -601,6 +611,7 @@ impl Switcher {
     }
 
     pub(crate) fn set_tasks(&mut self, tasks: impl IntoIterator<Item = SwitchTask>) {
+        self.filter.reset("");
         self.replace_tasks(tasks);
         self.select_first();
     }
@@ -613,6 +624,7 @@ impl Switcher {
     }
 
     fn replace_tasks(&mut self, tasks: impl IntoIterator<Item = SwitchTask>) {
+        self.search_keys.clear();
         self.all_tasks.clear();
         self.all_tasks.extend(tasks);
         self.rebuild_visible_indices();
@@ -677,6 +689,16 @@ impl Switcher {
     #[must_use]
     pub const fn filter_editor(&self) -> &crate::text_edit::QueryText {
         &self.filter
+    }
+
+    pub(crate) fn target_at_visible_position(&self, position: usize) -> Option<WindowTarget> {
+        let index = *self.visible_indices.get(position.checked_sub(1)?)?;
+        self.all_tasks.get(index).map(WindowTarget::from_task)
+    }
+
+    #[must_use]
+    pub fn selected_target(&self) -> Option<WindowTarget> {
+        self.selected_task().map(WindowTarget::from_task)
     }
 
     #[must_use]
@@ -801,14 +823,24 @@ impl Switcher {
     }
 
     fn rebuild_visible_indices(&mut self) {
-        let normalized = self.filter.text().trim().to_lowercase();
         self.visible_indices.clear();
-        for (index, task) in self.all_tasks.iter().enumerate() {
-            if normalized.is_empty()
-                || task.number.to_string().contains(&normalized)
-                || task.title.to_lowercase().contains(&normalized)
-                || task.process_name.to_lowercase().contains(&normalized)
-            {
+        let query = self.filter.text().trim();
+        if query.is_empty() {
+            self.visible_indices.extend(0..self.all_tasks.len());
+            return;
+        }
+
+        if self.search_keys.is_empty() {
+            let mut fields = String::new();
+            self.search_keys.extend(
+                self.all_tasks
+                    .iter()
+                    .map(|task| task.search_key(&mut fields)),
+            );
+        }
+        let normalized = query.to_lowercase();
+        for (index, key) in self.search_keys.iter().enumerate() {
+            if key.contains(&normalized) {
                 self.visible_indices.push(index);
             }
         }
@@ -1623,6 +1655,22 @@ mod tests {
             switcher.selected_task().map(|task| task.window_handle),
             Some(10)
         );
+    }
+
+    #[test]
+    fn search_keys_are_lazy_and_live_for_one_task_list() {
+        let mut switcher = Switcher::default();
+        switcher.set_tasks(tasks());
+        assert!(switcher.search_keys.is_empty());
+        switcher.set_filter("  ");
+        assert!(switcher.search_keys.is_empty());
+
+        switcher.set_filter("doc");
+        assert_eq!(switcher.search_keys.len(), switcher.all_tasks.len());
+        switcher.clear_filter();
+        assert_eq!(switcher.search_keys.len(), switcher.all_tasks.len());
+        switcher.refresh_tasks(tasks());
+        assert!(switcher.search_keys.is_empty());
     }
 
     #[test]

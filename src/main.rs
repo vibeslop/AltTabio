@@ -12,8 +12,6 @@ mod clipboard;
 #[cfg(windows)]
 mod dialog_host;
 #[cfg(windows)]
-mod filter_popup;
-#[cfg(windows)]
 mod hook;
 #[cfg(windows)]
 mod native_drawing;
@@ -39,6 +37,8 @@ mod startup;
 mod task_icon;
 #[cfg(windows)]
 mod task_query;
+#[cfg(all(windows, test))]
+mod test_support;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]

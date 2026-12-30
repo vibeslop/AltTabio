@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["resvg-py==0.5.0"]
+# dependencies = ["pyoxipng==9.1.1", "resvg-py==0.5.0"]
 # ///
 """Draws every AltTabio icon: a lit Tab keycap with a ⇥ legend on a graphite tile.
 
@@ -9,6 +9,7 @@ The 16, 24, 32 and 48 px icons are drawn on the pixel grid, not scaled from the 
 import struct
 from pathlib import Path
 
+import oxipng
 import resvg_py
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,10 +177,17 @@ def drawing(key, size):
     return png(master(key), size)
 
 
+def icon_frame(key, size):
+    return bytes(oxipng.optimize_from_memory(
+        drawing(key, size), level=4, color_type_reduction=False, deflate=oxipng.Deflaters.zopfli(15),
+    ))
+
+
 for name, key in COLORS.items():
     folder = ROOT / "assets" / "icons" / name
-    (folder / f"AltTabio-{name}.ico").write_bytes(ico([(s, drawing(key, s)) for s in (16, 20, 24, 32, 48, 256)]))
-    (folder / f"AltTabio-{name}-tray.ico").write_bytes(ico([(s, drawing(key, s)) for s in (16, 20, 24, 32)]))
+    master_size = 256 if name == "azure" else 128
+    frames = [(s, icon_frame(key, s)) for s in (16, 20, 24, 32, 48, master_size)]
+    (folder / f"AltTabio-{name}.ico").write_bytes(ico(frames))
 
 # Website, in the default azure: the bare key for browser tabs, the full icon for home screens.
 docs = ROOT / "docs"

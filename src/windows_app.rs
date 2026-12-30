@@ -17,7 +17,6 @@ mod update;
 mod wndproc;
 
 use crate::app_messages::WM_DESTROY_APP;
-use crate::filter_popup::FilterPopup;
 use crate::hook::HookThread;
 use crate::native_theme::resolve_current_theme;
 use crate::preview::DwmPreview;
@@ -32,7 +31,7 @@ use crate::win_events::{self, WinEventWatcher};
 use crate::win32::{ComApartment, module_instance, wide};
 use alttabio::dialog_state::DialogState;
 use alttabio::failure_run::FailureRun;
-use alttabio::overlay_pointer::{CloseButtonInteraction, HoverSelection};
+use alttabio::overlay_pointer::{CloseButtonInteraction, HoverSelection, OverlayPress};
 use alttabio::overlay_window::OverlayFocus;
 use alttabio::settings::Settings;
 use alttabio::settings_change::{hook_settings, switcher_session_settings};
@@ -45,10 +44,10 @@ use std::cell::{Cell, RefCell};
 use std::mem::size_of;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DestroyWindow, DispatchMessageW,
-    GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MB_ICONERROR, MB_OK,
-    MSG, MessageBoxW, PostMessageW, RegisterClassExW, TranslateMessage, WNDCLASSEXW,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_THICKFRAME,
+    CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DestroyWindow,
+    DispatchMessageW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW,
+    MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW, RegisterClassExW, TranslateMessage,
+    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_THICKFRAME,
 };
 use windows::core::{Error, PCWSTR, Result, w};
 use wndproc::window_proc;
@@ -192,8 +191,8 @@ struct App {
     task_icons: TaskIcons,
     process_cache: ProcessInfoCache,
     renderer: Renderer,
-    filter_popup: Option<FilterPopup>,
-    filter_popup_failures: FailureRun,
+    pointer_press: Option<OverlayPress>,
+    present_retry_at: Option<std::time::Instant>,
     begin_paint_failures: FailureRun,
     foreground_bounds_failures: FailureRun,
     overlay_focus: OverlayFocus,
@@ -249,8 +248,8 @@ impl App {
             task_icons: TaskIcons::default(),
             process_cache: ProcessInfoCache::default(),
             renderer: Renderer::new(resolved_theme)?,
-            filter_popup: None,
-            filter_popup_failures: FailureRun::default(),
+            pointer_press: None,
+            present_retry_at: None,
             begin_paint_failures: FailureRun::default(),
             foreground_bounds_failures: FailureRun::default(),
             overlay_focus: OverlayFocus::default(),
@@ -320,8 +319,8 @@ impl App {
     }
 
     fn shutdown(&mut self) {
-        self.hide_filter_feedback();
-        self.filter_popup = None;
+        self.stop_present_timer();
+        self.cancel_pointer_press();
         self.stop_shell_dismissal();
         self.stop_listed_refresh_retry_timer();
         win_events::clear_notify_hwnd();
@@ -394,7 +393,7 @@ fn register_window_class(instance: HINSTANCE) -> Result<()> {
     }?;
     let class = WNDCLASSEXW {
         cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or_default(),
-        style: CS_HREDRAW | CS_VREDRAW,
+        style: CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW,
         lpfnWndProc: Some(window_proc),
         hInstance: instance,
         hCursor: cursor,

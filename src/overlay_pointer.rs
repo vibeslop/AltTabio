@@ -1,10 +1,37 @@
-//! Pointer interaction with the overlay's task list: hover selection and the close button.
+//! Pointer interaction with the overlay's task rows, close button and query field.
 
 use crate::close_button::CloseButtonVisualState;
+use crate::filter_feedback::FilterPress;
 use crate::overlay_layout::layout_scale;
-use crate::switcher::Switcher;
+use crate::switcher::{Switcher, WindowTarget};
 use crate::task_list_hit::TaskListHit;
 use crate::window_command::WindowCommand;
+
+/// A button release must still point at the window that received the press, even if a refresh
+/// moved another task into its row or a query was cleared during the gesture.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OverlayPress {
+    Filter(FilterPress),
+    Task(WindowTarget),
+}
+
+impl OverlayPress {
+    #[must_use]
+    pub fn task(switcher: &Switcher, hit: Option<TaskListHit>) -> Option<Self> {
+        let TaskListHit::Task(position) = hit? else {
+            return None;
+        };
+        switcher
+            .target_at_visible_position(position)
+            .map(Self::Task)
+    }
+
+    #[must_use]
+    pub fn released_task(self, switcher: &Switcher, hit: Option<TaskListHit>) -> Option<usize> {
+        let hit = hit?;
+        (Self::task(switcher, Some(hit)) == Some(self)).then_some(hit.position())
+    }
+}
 
 /// Wheel input owns selection until the pointer moves at least four logical pixels.
 #[derive(Default)]
@@ -41,18 +68,20 @@ impl HoverSelection {
     }
 }
 
-/// Targets are window handles, so a press stays bound to the window it started on even if the
-/// selection moves under the pointer.
+/// A close press must still refer to the same window and process when the button is released.
 #[derive(Default)]
 pub struct CloseButtonInteraction {
     pointer_in_list: bool,
-    hovered_target: Option<isize>,
-    pressed_target: Option<isize>,
+    hovered_target: Option<WindowTarget>,
+    pressed_target: Option<WindowTarget>,
 }
 
 impl CloseButtonInteraction {
     #[must_use]
-    pub fn visual_state(&self, selected_target: Option<isize>) -> Option<CloseButtonVisualState> {
+    pub fn visual_state(
+        &self,
+        selected_target: Option<WindowTarget>,
+    ) -> Option<CloseButtonVisualState> {
         let selected_target = selected_target.filter(|_| self.pointer_in_list)?;
         if self.pressed_target == Some(selected_target)
             && self.hovered_target == Some(selected_target)
@@ -76,7 +105,7 @@ impl CloseButtonInteraction {
     }
 
     /// Returns whether the hover changed and the button needs a redraw.
-    pub fn update_hover(&mut self, target: Option<isize>) -> bool {
+    pub fn update_hover(&mut self, target: Option<WindowTarget>) -> bool {
         if self.hovered_target == target {
             return false;
         }
@@ -84,13 +113,13 @@ impl CloseButtonInteraction {
         true
     }
 
-    pub fn press(&mut self, target: isize) {
+    pub fn press(&mut self, target: WindowTarget) {
         self.pointer_in_list = true;
         self.hovered_target = Some(target);
         self.pressed_target = Some(target);
     }
 
-    pub fn release(&mut self, target: Option<isize>) -> Option<WindowCommand> {
+    pub fn release(&mut self, target: Option<WindowTarget>) -> Option<WindowCommand> {
         let pressed_target = self.pressed_target.take();
         self.hovered_target = target;
         (pressed_target.is_some() && pressed_target == target).then_some(WindowCommand::Close)
@@ -119,18 +148,53 @@ pub fn select_hovered_position(switcher: &mut Switcher, position: usize) -> bool
 }
 
 #[must_use]
-pub fn close_target_for_hit(switcher: &Switcher, hit: Option<TaskListHit>) -> Option<isize> {
+pub fn close_target_for_hit(switcher: &Switcher, hit: Option<TaskListHit>) -> Option<WindowTarget> {
     let TaskListHit::CloseButton(position) = hit? else {
         return None;
     };
     let selected_position = switcher.selected_visible_index()?.checked_add(1)?;
-    (position == selected_position).then_some(switcher.selected_task()?.window_handle)
+    if position != selected_position {
+        return None;
+    }
+    switcher.selected_target()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::switcher::SwitchTask;
+
+    #[test]
+    fn release_must_match_the_pressed_window_across_refreshes() {
+        use crate::process_identity::ProcessIdentity;
+        let mut switcher = Switcher::default();
+        let first = SwitchTask::new(1, 10, "Alpha", "editor")
+            .with_process_identity(ProcessIdentity::new(17, 100));
+        let second = SwitchTask::new(2, 20, "Beta", "browser");
+        switcher.refresh_tasks([first.clone(), second.clone()]);
+        let row = Some(TaskListHit::Task(1));
+        let Some(press) = OverlayPress::task(&switcher, row) else {
+            panic!("first row must be clickable");
+        };
+        assert_eq!(press.released_task(&switcher, row), Some(1));
+        assert_eq!(
+            press.released_task(&switcher, Some(TaskListHit::Task(2))),
+            None
+        );
+        assert_eq!(
+            press.released_task(&switcher, Some(TaskListHit::CloseButton(1))),
+            None
+        );
+        assert_eq!(press.released_task(&switcher, None), None);
+        assert_eq!(
+            OverlayPress::Filter(FilterPress::Clear).released_task(&switcher, row),
+            None
+        );
+        switcher.refresh_tasks([second, first.clone()]);
+        assert_eq!(press.released_task(&switcher, row), None);
+        switcher.refresh_tasks([first.with_process_identity(ProcessIdentity::new(17, 200))]);
+        assert_eq!(press.released_task(&switcher, row), None);
+    }
 
     #[test]
     fn wheel_blocks_stationary_and_jittering_hover_until_deliberate_motion() {
@@ -162,6 +226,10 @@ mod tests {
         assert!(hover.pointer_moved((107, 100), 96));
     }
 
+    fn target(handle: isize) -> WindowTarget {
+        WindowTarget::from_task(&SwitchTask::new(1, handle, "", ""))
+    }
+
     #[test]
     fn close_hit_resolves_only_for_the_current_selected_window() {
         let mut switcher = Switcher::default();
@@ -172,7 +240,7 @@ mod tests {
 
         assert_eq!(
             close_target_for_hit(&switcher, Some(TaskListHit::CloseButton(1))),
-            Some(10)
+            Some(target(10))
         );
         assert_eq!(
             close_target_for_hit(&switcher, Some(TaskListHit::CloseButton(2))),
@@ -182,6 +250,28 @@ mod tests {
             close_target_for_hit(&switcher, Some(TaskListHit::Task(1))),
             None
         );
+    }
+
+    #[test]
+    fn closing_a_window_cannot_follow_a_reused_handle_to_a_new_process() {
+        use crate::process_identity::ProcessIdentity;
+        let task = |started| {
+            SwitchTask::new(1, 10, "First", "first")
+                .with_process_identity(ProcessIdentity::new(17, started))
+        };
+        let mut switcher = Switcher::default();
+        switcher.set_tasks([task(100)]);
+        let hit = Some(TaskListHit::CloseButton(1));
+        let Some(pressed) = close_target_for_hit(&switcher, hit) else {
+            panic!("the selected row has a close button");
+        };
+        let mut interaction = CloseButtonInteraction::default();
+        interaction.press(pressed);
+
+        switcher.refresh_tasks([task(200)]);
+        let released = close_target_for_hit(&switcher, hit);
+        assert!(released.is_some());
+        assert_eq!(interaction.release(released), None);
     }
 
     #[test]
@@ -206,64 +296,67 @@ mod tests {
     fn close_button_visual_state_tracks_hover_press_and_leave() {
         let mut interaction = CloseButtonInteraction::default();
 
-        assert_eq!(interaction.visual_state(Some(10)), None);
+        assert_eq!(interaction.visual_state(Some(target(10))), None);
         assert!(interaction.update_pointer_in_list(true));
         assert_eq!(
-            interaction.visual_state(Some(10)),
+            interaction.visual_state(Some(target(10))),
             Some(CloseButtonVisualState::Normal)
         );
-        assert!(interaction.update_hover(Some(10)));
+        assert!(interaction.update_hover(Some(target(10))));
         assert_eq!(
-            interaction.visual_state(Some(10)),
+            interaction.visual_state(Some(target(10))),
             Some(CloseButtonVisualState::Hovered)
         );
-        interaction.press(10);
+        interaction.press(target(10));
         assert_eq!(
-            interaction.visual_state(Some(10)),
+            interaction.visual_state(Some(target(10))),
             Some(CloseButtonVisualState::Pressed)
         );
         assert!(interaction.update_hover(None));
         assert_eq!(
-            interaction.visual_state(Some(10)),
+            interaction.visual_state(Some(target(10))),
             Some(CloseButtonVisualState::Normal)
         );
         assert!(interaction.cancel_press());
         assert!(interaction.update_pointer_in_list(false));
-        assert_eq!(interaction.visual_state(Some(10)), None);
+        assert_eq!(interaction.visual_state(Some(target(10))), None);
     }
 
     #[test]
     fn leaving_the_list_hides_the_button_and_reentry_does_not_restore_a_stale_highlight() {
         let mut interaction = CloseButtonInteraction::default();
-        interaction.press(10);
+        interaction.press(target(10));
         assert!(interaction.update_pointer_in_list(false));
-        assert_eq!(interaction.visual_state(Some(10)), None);
+        assert_eq!(interaction.visual_state(Some(target(10))), None);
         assert_eq!(interaction.release(None), None);
 
         assert!(interaction.update_pointer_in_list(true));
         assert_eq!(
-            interaction.visual_state(Some(20)),
+            interaction.visual_state(Some(target(20))),
             Some(CloseButtonVisualState::Normal)
         );
         assert!(!interaction.update_pointer_in_list(true));
         assert_eq!(interaction.visual_state(None), None);
 
         interaction.reset();
-        assert_eq!(interaction.visual_state(Some(20)), None);
+        assert_eq!(interaction.visual_state(Some(target(20))), None);
     }
 
     #[test]
     fn close_button_release_emits_only_the_existing_safe_close_command() {
         let mut interaction = CloseButtonInteraction::default();
-        interaction.press(10);
+        interaction.press(target(10));
 
-        assert_eq!(interaction.release(Some(10)), Some(WindowCommand::Close));
+        assert_eq!(
+            interaction.release(Some(target(10))),
+            Some(WindowCommand::Close)
+        );
         assert!(!interaction.is_pressed());
 
-        interaction.press(10);
+        interaction.press(target(10));
         assert_eq!(interaction.release(None), None);
 
-        interaction.press(10);
-        assert_eq!(interaction.release(Some(20)), None);
+        interaction.press(target(10));
+        assert_eq!(interaction.release(Some(target(20))), None);
     }
 }

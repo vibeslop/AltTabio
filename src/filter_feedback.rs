@@ -1,6 +1,6 @@
 //! The active query's footer and the task viewport above it.
 
-use crate::dialog_layout::{Rect, scale};
+use crate::dialog_layout::{Point, Rect, scale};
 use crate::overlay_layout::OverlayLayout;
 
 pub const FOOTER_HEIGHT: f32 = 32.0;
@@ -46,11 +46,109 @@ pub fn popup_bounds(panel: Rect, layout: OverlayLayout) -> Option<Rect> {
     ))
 }
 
+/// The same client pixels determine where the field is painted and how it responds to clicks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FilterGeometry {
+    pub bounds: Rect,
+    pub dpi: u16,
+}
+
+impl FilterGeometry {
+    #[must_use]
+    pub fn for_client(client: (i32, i32), layout: OverlayLayout) -> Option<Self> {
+        let panel = Rect::new(0, 0, client.0, client.1);
+        Some(Self {
+            bounds: popup_bounds(panel, layout)?,
+            dpi: layout.dpi,
+        })
+    }
+
+    #[must_use]
+    pub fn press(self, point: Point, shift: bool, double: bool) -> Option<FilterPress> {
+        if !self.bounds.contains_point(point) {
+            return None;
+        }
+        let clear_left = self.bounds.right() - self.bounds.height;
+        Some(if point.x >= clear_left {
+            FilterPress::Clear
+        } else if double {
+            FilterPress::SelectAll
+        } else {
+            FilterPress::Caret { extend: shift }
+        })
+    }
+}
+
+/// A press belongs to the field until release, even if the pointer moves onto a task.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FilterPress {
+    Caret { extend: bool },
+    SelectAll,
+    Clear,
+}
+
+impl FilterPress {
+    #[must_use]
+    pub fn clears_on_release(self, field: Option<FilterGeometry>, point: Point) -> bool {
+        self == Self::Clear && field.and_then(|f| f.press(point, false, false)) == Some(Self::Clear)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::overlay_layout::{ListStyle, for_compact_list};
     use crate::overlay_window::overlay_bounds;
+
+    #[test]
+    fn only_a_clear_press_and_release_inside_the_scaled_button_clears_the_query() {
+        for dpi in [96, 120, 144, 168, 192, 288] {
+            for zoom in [
+                crate::settings::ListScale::Normal,
+                crate::settings::ListScale::Double,
+            ] {
+                let client = (1200, 645);
+                let layout = ListStyle {
+                    compact: false,
+                    scale: zoom,
+                }
+                .resolve(dpi, client);
+                let Some(field) = FilterGeometry::for_client(client, layout) else {
+                    panic!("field fits the fixture");
+                };
+                let bounds = field.bounds;
+                let x = bounds.right() - scale(32, u32::from(layout.dpi));
+                let text = Point::new(x - 1, bounds.y);
+                let clear = Point::new(x, bounds.y);
+                let outside = Point::new(x, bounds.y - 1);
+                assert_eq!(
+                    field.press(text, false, false),
+                    Some(FilterPress::Caret { extend: false })
+                );
+                assert_eq!(
+                    field.press(text, true, false),
+                    Some(FilterPress::Caret { extend: true })
+                );
+                assert_eq!(field.press(text, true, true), Some(FilterPress::SelectAll));
+                assert_eq!(field.press(outside, false, false), None);
+                assert_eq!(field.press(clear, false, true), Some(FilterPress::Clear));
+                assert!(FilterPress::Clear.clears_on_release(Some(field), clear));
+                assert!(!FilterPress::Clear.clears_on_release(None, clear));
+                for point in [
+                    text,
+                    outside,
+                    Point::new(bounds.right(), clear.y),
+                    Point::new(x, bounds.bottom()),
+                ] {
+                    assert!(!FilterPress::Clear.clears_on_release(Some(field), point));
+                }
+                assert!(!FilterPress::SelectAll.clears_on_release(Some(field), clear));
+                assert!(
+                    !FilterPress::Caret { extend: false }.clears_on_release(Some(field), clear)
+                );
+            }
+        }
+    }
 
     #[test]
     fn an_active_query_never_becomes_an_invisible_filter() {

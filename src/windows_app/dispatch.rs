@@ -1,10 +1,9 @@
 use super::App;
 use super::mouse::WM_MOUSE_LEAVE;
 use crate::app_messages::{
-    CLOSE_REFRESH_TIMER_ID, FilterPointerAction, LISTED_REFRESH_RETRY_TIMER_ID,
-    SHELL_DISMISS_TIMER_ID, WM_CLEAR_FILTER, WM_FILTER_POINTER, WM_FOREGROUND_CHECK,
-    WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH, WM_OUTSIDE_POINTER, WM_SHOW_ABOUT, WM_SHOW_SETTINGS,
-    WM_TRAY_CALLBACK,
+    CLOSE_REFRESH_TIMER_ID, LISTED_REFRESH_RETRY_TIMER_ID, PRESENT_TIMER_ID,
+    SHELL_DISMISS_TIMER_ID, WM_FOREGROUND_CHECK, WM_HOOK_ACTION, WM_LISTED_WINDOW_REFRESH,
+    WM_OUTSIDE_POINTER, WM_SHOW_ABOUT, WM_SHOW_SETTINGS, WM_TRAY_CALLBACK,
 };
 use crate::hook::{HookThread, decode_action};
 use crate::shell_menu;
@@ -17,7 +16,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_CONTROL, VK_RMENU,
 use windows::Win32::UI::WindowsAndMessaging::{
     WA_INACTIVE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_DISPLAYCHANGE, WM_DPICHANGED,
     WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_MOVE, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
+    WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
     WM_THEMECHANGED, WM_TIMER,
 };
 
@@ -42,10 +41,6 @@ impl App {
                 }
                 Some(LRESULT(0))
             }
-            WM_MOVE => {
-                self.sync_filter_geometry();
-                Some(LRESULT(0))
-            }
             WM_DPICHANGED => {
                 self.handle_dpi_changed(lparam);
                 Some(LRESULT(0))
@@ -63,15 +58,15 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_MOUSEMOVE => {
-                self.handle_mouse_move(lparam);
+                self.handle_mouse_move(lparam, wparam);
                 Some(LRESULT(0))
             }
             WM_MOUSE_LEAVE => {
                 self.handle_mouse_leave();
                 Some(LRESULT(0))
             }
-            WM_LBUTTONDOWN => {
-                self.handle_button_down(lparam);
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                self.handle_button_down(lparam, wparam, message == WM_LBUTTONDBLCLK);
                 Some(LRESULT(0))
             }
             WM_LBUTTONUP => {
@@ -79,6 +74,7 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_CAPTURECHANGED => {
+                self.pointer_press = None;
                 if self.close_button.cancel_press() {
                     self.request_redraw();
                 }
@@ -96,7 +92,6 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {
-                self.sync_filter_geometry();
                 match self.refresh_theme() {
                     Ok(true) => self.request_redraw(),
                     Ok(false) => {}
@@ -159,6 +154,10 @@ impl App {
                 self.handle_listed_window_refresh();
                 Some(LRESULT(0))
             }
+            WM_TIMER if wparam.0 == PRESENT_TIMER_ID => {
+                self.handle_present_timer();
+                Some(LRESULT(0))
+            }
             WM_TIMER if wparam.0 == CLOSE_REFRESH_TIMER_ID => {
                 self.handle_close_refresh_timer();
                 Some(LRESULT(0))
@@ -169,16 +168,6 @@ impl App {
             }
             WM_TIMER if wparam.0 == SHELL_DISMISS_TIMER_ID => {
                 self.handle_shell_dismissal();
-                Some(LRESULT(0))
-            }
-            WM_CLEAR_FILTER => {
-                self.clear_filter();
-                Some(LRESULT(0))
-            }
-            WM_FILTER_POINTER => {
-                if let Some(action) = FilterPointerAction::from_code(lparam.0) {
-                    self.handle_filter_pointer(wparam.0, action);
-                }
                 Some(LRESULT(0))
             }
             WM_OUTSIDE_POINTER => {

@@ -2,16 +2,27 @@ use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-env-changed=ALTTABIO_RELEASE");
-    if std::env::var("CARGO_CFG_TARGET_OS")? != "windows" {
+    if !cfg!(feature = "desktop") || std::env::var("CARGO_CFG_TARGET_OS")? != "windows" {
         return Ok(());
+    }
+    if std::env::var("CARGO_CFG_TARGET_ENV")? == "msvc"
+        && std::env::var("CARGO_CFG_TARGET_FEATURE")?
+            .split(',')
+            .any(|feature| feature == "crt-static")
+    {
+        println!("cargo:rustc-link-arg-bin=AltTabio=/NODEFAULTLIB:libucrt.lib");
+        println!("cargo:rustc-link-arg-bin=AltTabio=ucrt.lib");
+    }
+    println!("cargo:rerun-if-changed=app.rc");
+    println!("cargo:rerun-if-changed=app.manifest");
+    println!("cargo:rerun-if-changed=app.dev.manifest");
+    println!("cargo:rerun-if-changed=assets/icons");
+    let development = cfg!(feature = "dev-manifest") || std::env::var("PROFILE")? != "release";
+    if std::env::var("TARGET")? == "x86_64-pc-windows-gnullvm" {
+        return compile_mingw_resources(development);
     }
     #[cfg(all(windows, feature = "desktop"))]
     {
-        println!("cargo:rerun-if-changed=app.rc");
-        println!("cargo:rerun-if-changed=app.manifest");
-        println!("cargo:rerun-if-changed=app.dev.manifest");
-        println!("cargo:rerun-if-changed=assets/icons");
-        let development = cfg!(feature = "dev-manifest") || std::env::var("PROFILE")? != "release";
         #[cfg(target_env = "msvc")]
         compile_resources(development)?;
         #[cfg(not(target_env = "msvc"))]
@@ -49,6 +60,26 @@ fn compile_resources(development: bool) -> Result<(), Box<dyn Error>> {
         rc.args(["/D", "DEVELOPMENT_BUILD"]);
     }
     if !rc.arg("/fo").arg(&output).arg("app.rc").status()?.success() {
+        return Err("Failed to compile AltTabio Windows resources".into());
+    }
+    println!("cargo:rustc-link-arg-bin=AltTabio={}", output.display());
+    Ok(())
+}
+
+fn compile_mingw_resources(development: bool) -> Result<(), Box<dyn Error>> {
+    use std::{env, path::PathBuf, process::Command};
+
+    let output = PathBuf::from(env::var("OUT_DIR")?).join("app.o");
+    let mut rc = Command::new("x86_64-w64-mingw32-windres");
+    if development {
+        rc.args(["-D", "DEVELOPMENT_BUILD"]);
+    }
+    if !rc
+        .args(["-i", "app.rc", "-o"])
+        .arg(&output)
+        .status()?
+        .success()
+    {
         return Err("Failed to compile AltTabio Windows resources".into());
     }
     println!("cargo:rustc-link-arg-bin=AltTabio={}", output.display());

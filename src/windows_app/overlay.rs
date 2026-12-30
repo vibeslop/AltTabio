@@ -1,22 +1,26 @@
 use super::App;
 use super::activation::{acquire_foreground_window, resolve_activation_target};
 use super::display::position_on_cursor_monitor;
+use crate::app_messages::PRESENT_TIMER_ID;
 use crate::preview::DwmPreview;
 use crate::renderer::RenderOptions;
 use crate::task_query::enumerate_switchable_windows_with_cache;
 use alttabio::switcher::foreground_task;
 use std::ffi::c_void;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT, ValidateRect,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_OWNER, GetForegroundWindow, GetQueueStatus, GetWindow, HWND_TOPMOST, IsWindowVisible,
-    QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
+    KillTimer, QS_KEY, QS_MOUSEBUTTON, QS_POSTMESSAGE, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow,
 };
 use windows::core::Error;
+
+const PRESENT_RETRY_MS: u32 = 34;
 
 impl App {
     pub(super) fn show_overlay(&mut self, selection_delta: Option<i32>) {
@@ -24,7 +28,7 @@ impl App {
             return;
         }
         self.overlay_focus.reset();
-        self.hide_filter_feedback();
+        self.renderer.filter.reset();
         let foreground = unsafe {
             // SAFETY: this read-only query returns a borrowed HWND.
             GetForegroundWindow()
@@ -65,7 +69,6 @@ impl App {
             self.sync_content_size();
         }
         self.sync_hook_overlay();
-        self.sync_filter_popup();
         self.sync_preview();
         unsafe {
             // SAFETY: the HWND is live and owned by this UI thread. Raising to HWND_TOPMOST
@@ -86,6 +89,51 @@ impl App {
         self.draw_and_validate();
         if self.pending_shell.is_none() {
             self.focus_overlay();
+        }
+        self.schedule_present_retry();
+    }
+
+    /// The compositor may miss the first immediate presentation as the window becomes visible.
+    /// Retry after two 60 Hz frames without holding up input or the initial paint.
+    fn schedule_present_retry(&mut self) {
+        let due = Instant::now() + Duration::from_millis(u64::from(PRESENT_RETRY_MS));
+        let timer = unsafe {
+            // SAFETY: the live overlay receives WM_TIMER on this UI thread without a callback.
+            SetTimer(Some(self.hwnd), PRESENT_TIMER_ID, PRESENT_RETRY_MS, None)
+        };
+        if timer == 0 {
+            self.stop_present_timer();
+            self.invalidate_overlay();
+        } else {
+            self.present_retry_at = Some(due);
+        }
+    }
+
+    fn present_retry_due(&self) -> bool {
+        self.present_retry_at
+            .is_some_and(|due| Instant::now() >= due)
+    }
+
+    pub(super) fn handle_present_timer(&mut self) {
+        if !self.present_retry_due() {
+            return;
+        }
+        self.stop_present_timer();
+        if self.is_visible() {
+            self.invalidate_overlay();
+        }
+    }
+
+    pub(super) fn stop_present_timer(&mut self) {
+        if self.present_retry_at.take().is_none() {
+            return;
+        }
+        let result = unsafe {
+            // SAFETY: this UI thread owns the timer on this live overlay HWND.
+            KillTimer(Some(self.hwnd), PRESENT_TIMER_ID)
+        };
+        if let Err(error) = result {
+            eprintln!("Could not stop the overlay presentation timer: {error}");
         }
     }
 
@@ -118,26 +166,16 @@ impl App {
     }
 
     fn hide_overlay_contents(&mut self) {
+        self.stop_present_timer();
         self.overlay_focus.reset();
-        self.hide_filter_feedback();
+        self.renderer.filter.reset();
         self.stop_shell_dismissal();
         self.stop_task_refresh();
         self.session.hide();
         if let Some(preview) = &mut self.preview {
             preview.clear();
         }
-        if self.close_button.is_pressed() {
-            self.close_button.reset();
-            let result = unsafe {
-                // SAFETY: this UI thread owns capture only while its close button is pressed.
-                ReleaseCapture()
-            };
-            if let Err(error) = result {
-                eprintln!("Could not release close-button mouse capture while hiding: {error}");
-            }
-        } else {
-            self.close_button.reset();
-        }
+        self.cancel_pointer_press();
         self.mouse_leave_tracked = false;
         unsafe {
             // SAFETY: the HWND is live and owned by this UI thread.
@@ -206,18 +244,22 @@ impl App {
     }
 
     fn try_draw_overlay(&mut self) -> windows::core::Result<()> {
+        let covers_retry = self.present_retry_due();
         self.refresh_close_button_visibility();
         let render_options = RenderOptions::from(&self.settings.appearance);
         let switcher = self.session.switcher();
-        let selected_target = switcher.selected_task().map(|task| task.window_handle);
         self.renderer.draw(
             self.hwnd,
             switcher,
             &self.task_icons,
             self.preview.as_ref().and_then(DwmPreview::frame),
             render_options,
-            self.close_button.visual_state(selected_target),
-        )
+            self.close_button.visual_state(switcher.selected_target()),
+        )?;
+        if covers_retry {
+            self.stop_present_timer();
+        }
+        Ok(())
     }
 
     fn sync_preview(&mut self) {
@@ -238,8 +280,8 @@ impl App {
     }
 
     pub(super) fn request_redraw(&mut self) {
+        self.cancel_changed_filter_press();
         self.sync_hook_overlay();
-        self.sync_filter_popup();
         if self.is_visible() && is_window_visible(self.hwnd) && !has_pending_input() {
             self.paint_now();
             return;
@@ -348,6 +390,62 @@ mod tests {
             unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0) }
                 .unwrap_or_else(|error| panic!("could not destroy ownership fixture: {error}"));
         }
+    }
+
+    #[test]
+    fn opening_retries_once_and_stale_ticks_do_not_affect_a_reopened_panel()
+    -> windows::core::Result<()> {
+        use crate::settings_io::SettingsStore;
+        use crate::win32::ComApartment;
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::WM_TIMER;
+
+        let _apartment = ComApartment::initialize()?;
+        let window = FixtureWindow::new(None, false);
+        let (store, settings) = SettingsStore::load_from(
+            std::env::temp_dir().join(format!("alttabio-present-{}.ini", std::process::id())),
+        )
+        .map_err(|error| {
+            Error::new(windows::core::HRESULT(0x8000_4005_u32.cast_signed()), error)
+        })?;
+        let mut app = App::new(false, false, settings, store)?;
+        app.hwnd = window.0;
+        let open = |app: &mut App| {
+            app.session
+                .open([SwitchTask::new(1, 10, "Alpha", "editor")], None);
+            app.schedule_present_retry();
+            assert!(app.present_retry_at.is_some());
+        };
+        let tick = |app: &mut App| {
+            let _handled = app.handle_message(WM_TIMER, WPARAM(PRESENT_TIMER_ID), LPARAM(0));
+        };
+        open(&mut app);
+        app.hide_overlay();
+        assert!(app.present_retry_at.is_none());
+        tick(&mut app);
+        assert!(!app.is_visible());
+        open(&mut app);
+        let due = Instant::now() + Duration::from_secs(30);
+        app.present_retry_at = Some(due);
+        tick(&mut app);
+        assert_eq!(app.present_retry_at, Some(due));
+        app.present_retry_at = Some(Instant::now());
+        tick(&mut app);
+        assert!(app.present_retry_at.is_none());
+        tick(&mut app);
+        assert!(app.present_retry_at.is_none());
+        assert!(app.is_visible());
+        open(&mut app);
+        app.present_retry_at = Some(Instant::now());
+        app.try_draw_overlay()?;
+        assert!(
+            app.present_retry_at.is_none(),
+            "a fresh frame already covered the retry"
+        );
+        open(&mut app);
+        app.shutdown();
+        assert!(app.present_retry_at.is_none());
+        Ok(())
     }
 
     #[test]
